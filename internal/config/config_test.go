@@ -1,0 +1,72 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestValidKey(t *testing.T) {
+	good := "cyall_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_Q"
+	if !ValidKey(good) {
+		t.Fatal("good key rejected")
+	}
+	for _, k := range []string{"", "cyall_short", good + "x", "CYALL_" + good[6:], good[:48] + "!", " " + good} {
+		if ValidKey(k) {
+			t.Errorf("accepted %q", k)
+		}
+	}
+	if KeyPrefix(good) != "cyall_abcdef…" {
+		t.Errorf("prefix %q", KeyPrefix(good))
+	}
+}
+
+func TestNormalizeHost(t *testing.T) {
+	for in, want := range map[string]string{
+		"contextyall.dev":          "https://contextyall.dev",
+		"https://contextyall.dev/": "https://contextyall.dev",
+		" http://localhost:3000 ":  "http://localhost:3000",
+	} {
+		if got, err := NormalizeHost(in); err != nil || got != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	if _, err := NormalizeHost("ftp://x"); err == nil {
+		t.Error("accepted ftp")
+	}
+}
+
+func TestResolvePrecedence(t *testing.T) {
+	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
+	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {
+		t.Setenv(v, "")
+	}
+	f := &File{Current: "a", Profiles: map[string]Profile{
+		"a": {Host: "https://a.example", Project: "proj-a"},
+		"b": {Host: "https://b.example", Project: "proj-b"},
+	}}
+	dir := t.TempDir()
+
+	r, err := Resolve(f, Overrides{}, dir, false)
+	if err != nil || r.Profile != "a" || r.Host != "https://a.example" || r.Project != "proj-a" {
+		t.Fatalf("current: %+v %v", r, err)
+	}
+	os.WriteFile(filepath.Join(dir, RepoFileName), []byte("profile = \"b\"\nproject = \"proj-x\"\n"), 0o644)
+	r, _ = Resolve(f, Overrides{}, dir, false)
+	if r.Profile != "b" || r.Host != "https://b.example" || r.Project != "proj-x" {
+		t.Fatalf("repo file: %+v", r)
+	}
+	t.Setenv("CYALL_PROFILE", "a")
+	t.Setenv("CYALL_PROJECT", "proj-env")
+	r, _ = Resolve(f, Overrides{}, dir, false)
+	if r.Profile != "a" || r.Project != "proj-env" || r.ProjectFrom != "CYALL_PROJECT" {
+		t.Fatalf("env: %+v", r)
+	}
+	r, _ = Resolve(f, Overrides{Profile: "b", Project: "proj-flag", Host: "http://localhost:3000"}, dir, false)
+	if r.Profile != "b" || r.Project != "proj-flag" || r.Host != "http://localhost:3000" || r.HostFrom != "--host" {
+		t.Fatalf("flags: %+v", r)
+	}
+	if _, err := Resolve(f, Overrides{Profile: "nope"}, dir, false); err == nil {
+		t.Fatal("unknown profile accepted")
+	}
+}

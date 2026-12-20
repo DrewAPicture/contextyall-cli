@@ -1,0 +1,481 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/DrewAPicture/contextyall-cli/internal/config"
+	"github.com/DrewAPicture/contextyall-cli/internal/fakeserver"
+	"github.com/zalando/go-keyring"
+)
+
+const (
+	rwKey    = "cyall_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	roKey    = "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	otherKey = "cyall_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+)
+
+type harness struct {
+	t      *testing.T
+	srv    *fakeserver.Server
+	cwd    string
+	tty    bool
+	stdin  string
+	editor func(path string) error
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	keyring.MockInit()
+	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
+	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY", "XDG_CONFIG_HOME"} {
+		t.Setenv(v, "")
+	}
+	srv := fakeserver.New(map[string]fakeserver.Key{
+		rwKey:    {Project: "my-app", Kind: "agent", Scopes: []string{"entries:read", "entries:write"}, Label: "test agent"},
+		roKey:    {Project: "my-app", Kind: "consumer", Scopes: []string{"entries:read"}},
+		otherKey: {Project: "other", Kind: "agent", Scopes: []string{"entries:read", "entries:write"}},
+	})
+	t.Cleanup(srv.Close)
+	return &harness{t: t, srv: srv, cwd: t.TempDir()}
+}
+
+type result struct {
+	code        int
+	out, errOut string
+}
+
+func (h *harness) run(args ...string) result {
+	h.t.Helper()
+	var out, errOut bytes.Buffer
+	a := &App{
+		In:        strings.NewReader(h.stdin),
+		Out:       &out,
+		Err:       &errOut,
+		StdinTTY:  h.tty,
+		StdoutTTY: h.tty,
+		Getwd:     func() (string, error) { return h.cwd, nil },
+		HTTP:      h.srv.Client(),
+		RunEditor: h.editor,
+		ReadSecret: func() (string, error) {
+			return rwKey, nil
+		},
+	}
+	code := Execute(a, args)
+	h.stdin = ""
+	return result{code, out.String(), errOut.String()}
+}
+
+func (h *harness) login(key string, extra ...string) {
+	h.t.Helper()
+	h.stdin = key
+	r := h.run(append([]string{"login", "--key-stdin", "--host", h.srv.URL}, extra...)...)
+	if r.code != 0 {
+		h.t.Fatalf("login failed: %d %s", r.code, r.errOut)
+	}
+}
+
+func TestHelpForms(t *testing.T) {
+	h := newHarness(t)
+	for _, args := range [][]string{
+		{"help", "put"}, {"put", "-h"}, {"put", "--help"},
+	} {
+		r := h.run(args...)
+		if r.code != 0 || !strings.Contains(r.out, "cyall put <key> [file]") {
+			t.Errorf("%v: code %d, out %q", args, r.code, r.out)
+		}
+	}
+	for _, args := range [][]string{
+		{"help", "profile", "ls"}, {"profile", "ls", "-h"}, {"profile", "help", "ls"},
+	} {
+		r := h.run(args...)
+		if r.code != 0 || !strings.Contains(r.out, "cyall profile ls [flags]") {
+			t.Errorf("%v: code %d, out %q", args, r.code, r.out)
+		}
+	}
+	for _, args := range [][]string{{"profile"}, {"profile", "help"}} {
+		r := h.run(args...)
+		if r.code != 0 || !strings.Contains(r.out, "cyall profile [command]") {
+			t.Errorf("%v: code %d, out %q", args, r.code, r.out)
+		}
+	}
+	r := h.run("pu")
+	if r.code != ExitUsage || !strings.Contains(r.errOut, "put") {
+		t.Errorf("typo: code %d, err %q", r.code, r.errOut)
+	}
+	r = h.run("put")
+	if r.code != ExitUsage || !strings.Contains(r.errOut, "Usage: cyall put <key> [file]") {
+		t.Errorf("missing arg: code %d, err %q", r.code, r.errOut)
+	}
+}
+
+func TestEveryCommandHasHelpAndExamples(t *testing.T) {
+	root := NewRootCmd(&App{})
+	for _, c := range root.Commands() {
+		if c.Name() == "help" || c.Name() == "completion" {
+			continue
+		}
+		if c.Short == "" {
+			t.Errorf("%s has no short help", c.CommandPath())
+		}
+		if c.Example == "" {
+			t.Errorf("%s has no example", c.CommandPath())
+		}
+		for _, s := range c.Commands() {
+			if s.Short == "" {
+				t.Errorf("%s has no short help", s.CommandPath())
+			}
+			if s.Example == "" && s.Name() != "help" {
+				t.Errorf("%s has no example", s.CommandPath())
+			}
+		}
+	}
+}
+
+func TestLoginSavesProfileAndKey(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	f, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Current != "my-app" || f.Profiles["my-app"].Project != "my-app" || f.Profiles["my-app"].Host != h.srv.URL {
+		t.Fatalf("config = %+v", f)
+	}
+	k, _ := config.GetKey("my-app")
+	if k != rwKey {
+		t.Fatalf("key = %q", k)
+	}
+	data, _ := os.ReadFile(filepath.Join(os.Getenv("CYALL_CONFIG_DIR"), "config.toml"))
+	if strings.Contains(string(data), "cyall_") {
+		t.Fatal("config.toml contains a key")
+	}
+
+	// A malformed key is caught before any request.
+	h.stdin = "not-a-key"
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL); r.code != ExitUsage {
+		t.Fatalf("bad key: %d", r.code)
+	}
+	// An unknown key is rejected and nothing is saved.
+	h.stdin = "cyall_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--profile", "x"); r.code != ExitAuth {
+		t.Fatalf("unknown key: %d %s", r.code, r.errOut)
+	}
+	if f, _ := config.Load(); len(f.Profiles) != 1 {
+		t.Fatal("a rejected key created a profile")
+	}
+	// --project that disagrees with the key's project.
+	h.stdin = rwKey
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--project", "other"); r.code != ExitUsage {
+		t.Fatalf("project mismatch: %d", r.code)
+	}
+	// Without a terminal and without --key-stdin, login refuses to prompt.
+	if r := h.run("login", "--host", h.srv.URL); r.code != ExitUsage || !strings.Contains(r.errOut, "--key-stdin") {
+		t.Fatalf("no tty: %d %s", r.code, r.errOut)
+	}
+}
+
+func TestLoginOnServerWithoutWhoami(t *testing.T) {
+	h := newHarness(t)
+	h.srv.NoWhoami = true
+	h.stdin = rwKey
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL); r.code != ExitUsage || !strings.Contains(r.errOut, "--project") {
+		t.Fatalf("no project: %d %s", r.code, r.errOut)
+	}
+	h.stdin = otherKey
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--project", "my-app"); r.code != ExitAuth {
+		t.Fatalf("wrong project: %d %s", r.code, r.errOut)
+	}
+	h.login(rwKey, "--project", "my-app")
+}
+
+func TestPutGetLsRm(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+
+	file := filepath.Join(h.cwd, "pr.json")
+	os.WriteFile(file, []byte(`{"n":12345678901234567890,"title":"x"}`), 0o644)
+	r := h.run("put", "prs/42", file)
+	if r.code != 0 || !strings.Contains(r.errOut, "Created prs/42 (v1)") {
+		t.Fatalf("put: %d %q", r.code, r.errOut)
+	}
+	// Piped get: exact bytes, big integers untouched.
+	if r := h.run("get", "prs/42"); r.out != `{"n":12345678901234567890,"title":"x"}` {
+		t.Fatalf("get piped = %q", r.out)
+	}
+	// Terminal get: pretty JSON with a final newline.
+	h.tty = true
+	if r := h.run("get", "prs/42"); r.out != "{\n  \"n\": 12345678901234567890,\n  \"title\": \"x\"\n}\n" {
+		t.Fatalf("get tty = %q", r.out)
+	}
+	h.tty = false
+	// --meta
+	var m map[string]any
+	if err := json.Unmarshal([]byte(h.run("get", "prs/42", "--meta").out), &m); err != nil || m["version"] != float64(1) {
+		t.Fatalf("meta = %v %v", m, err)
+	}
+
+	// stdin body, text type, key with a space and a unicode segment.
+	h.stdin = "hello\n"
+	if r := h.run("put", "notes/a b/ü", "-"); r.code != 0 {
+		t.Fatalf("put stdin: %d %s", r.code, r.errOut)
+	}
+	if v, _, _ := h.srv.Value("my-app", "notes/a b/ü"); v != "hello\n" {
+		t.Fatalf("stored %q", v)
+	}
+	if r := h.run("put", "notes/x", "--value", "v1"); r.code != 0 {
+		t.Fatal(r.errOut)
+	}
+	if r := h.run("put", "notes/x", "--value", "v2"); !strings.Contains(r.errOut, "Updated notes/x (v1 → v2)") {
+		t.Fatalf("update msg %q", r.errOut)
+	}
+
+	// Invalid JSON and invalid keys are caught locally.
+	if r := h.run("put", "x", "--json-body", "--value", "{nope"); r.code != ExitUsage {
+		t.Fatalf("bad json: %d", r.code)
+	}
+	if r := h.run("put", "a//b", "--value", "x"); r.code != ExitUsage {
+		t.Fatalf("bad key: %d", r.code)
+	}
+
+	// ls: piped keys, JSON, table.
+	if r := h.run("ls", "notes/"); r.out != "notes/a b/ü\nnotes/x\n" {
+		t.Fatalf("ls = %q", r.out)
+	}
+	var list struct{ Entries []map[string]any }
+	json.Unmarshal([]byte(h.run("ls", "--json").out), &list)
+	if len(list.Entries) != 3 {
+		t.Fatalf("ls --json = %v", list)
+	}
+	h.tty = true
+	if r := h.run("ls"); !strings.Contains(r.out, "KEY") || !strings.Contains(r.out, "prs/42") {
+		t.Fatalf("ls table = %q", r.out)
+	}
+	h.tty = false
+
+	// rm needs -y without a terminal.
+	if r := h.run("rm", "notes/x"); r.code != ExitUsage {
+		t.Fatalf("rm without -y: %d", r.code)
+	}
+	if r := h.run("rm", "-y", "notes/x", "prs/42"); r.code != 0 {
+		t.Fatalf("rm: %d %s", r.code, r.errOut)
+	}
+	if r := h.run("get", "prs/42"); r.code != ExitNotFound {
+		t.Fatalf("get deleted: %d", r.code)
+	}
+}
+
+func TestPaginationFollowsNext(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	for i := 0; i < 1203; i++ {
+		h.srv.Seed("my-app", fmt.Sprintf("k/%04d", i), "text/plain", "x")
+	}
+	r := h.run("ls", "k/")
+	if n := strings.Count(r.out, "\n"); n != 1203 {
+		t.Fatalf("got %d keys", n)
+	}
+	if n := strings.Count(h.run("ls", "--max", "5").out, "\n"); n != 5 {
+		t.Fatalf("--max 5 gave %d", n)
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	h.run("put", "a", "--value", "1")
+
+	if r := h.run("put", "a", "--create", "--value", "2"); r.code != ExitConflict || !strings.Contains(r.errOut, "a already exists (v1) [precondition_failed]") {
+		t.Fatalf("create on existing: %d %s", r.code, r.errOut)
+	}
+	if r := h.run("put", "a", "--if-match", `"1-v9"`, "--value", "2"); r.code != ExitConflict {
+		t.Fatalf("stale if-match: %d", r.code)
+	}
+	if r := h.run("get", "missing"); r.code != ExitNotFound {
+		t.Fatalf("missing: %d", r.code)
+	}
+	// --json errors on stdout.
+	r := h.run("get", "missing", "--json")
+	var e map[string]any
+	if json.Unmarshal([]byte(r.out), &e); e["error"] != "not_found" || e["status"] != float64(404) {
+		t.Fatalf("json error = %q", r.out)
+	}
+
+	// A read-only key can't write.
+	t.Setenv("CYALL_KEY", roKey)
+	if r := h.run("put", "b", "--value", "x"); r.code != ExitAuth {
+		t.Fatalf("read-only write: %d", r.code)
+	}
+	t.Setenv("CYALL_KEY", "cyall_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ")
+	if r := h.run("get", "a"); r.code != ExitAuth || !strings.Contains(r.errOut, "cyall login") {
+		t.Fatalf("revoked: %d %s", r.code, r.errOut)
+	}
+	t.Setenv("CYALL_KEY", "")
+
+	// Not logged in at all.
+	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
+	if r := h.run("get", "a"); r.code != ExitAuth {
+		t.Fatalf("no profile: %d", r.code)
+	}
+}
+
+func TestEnvOnlyAndRepoFile(t *testing.T) {
+	h := newHarness(t)
+	// Env vars alone, no profile (a CI runner or container).
+	t.Setenv("CYALL_HOST", h.srv.URL)
+	t.Setenv("CYALL_PROJECT", "other")
+	t.Setenv("CYALL_KEY", otherKey)
+	if r := h.run("put", "ci/run", "--value", "ok"); r.code != 0 {
+		t.Fatalf("env-only put: %d %s", r.code, r.errOut)
+	}
+	for _, v := range []string{"CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {
+		t.Setenv(v, "")
+	}
+
+	// Two profiles; a .cyall.toml picks the non-current one.
+	h.login(otherKey)
+	h.login(rwKey) // current is now my-app
+	repo := filepath.Join(h.cwd, "repo", "sub")
+	os.MkdirAll(repo, 0o755)
+	os.WriteFile(filepath.Join(h.cwd, "repo", ".cyall.toml"), []byte("profile = \"other\"\n"), 0o644)
+	h.cwd = repo
+	if r := h.run("get", "ci/run"); r.out != "ok" {
+		t.Fatalf("repo file profile: %d %q %s", r.code, r.out, r.errOut)
+	}
+	r := h.run("profile", "show", "--json")
+	var s map[string]any
+	json.Unmarshal([]byte(r.out), &s)
+	if s["profile"] != "other" || !strings.HasSuffix(s["profileFrom"].(string), ".cyall.toml") || s["keyPrefix"] != "cyall_CCCCCC…" {
+		t.Fatalf("profile show = %v", s)
+	}
+	// --profile beats the repo file.
+	if r := h.run("get", "ci/run", "-p", "my-app"); r.code != ExitNotFound {
+		t.Fatalf("--profile override: %d", r.code)
+	}
+	// A repo file can't set a host.
+	os.WriteFile(filepath.Join(h.cwd, "..", ".cyall.toml"), []byte("host = \"https://evil.example\"\n"), 0o644)
+	if r := h.run("get", "ci/run"); r.code != ExitUsage || !strings.Contains(r.errOut, "unknown setting") {
+		t.Fatalf("repo host: %d %s", r.code, r.errOut)
+	}
+}
+
+func TestProfileCommands(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	h.login(otherKey, "--no-switch")
+	if r := h.run("profile", "ls"); !strings.Contains(r.out, "*  my-app") || !strings.Contains(r.out, "other") {
+		t.Fatalf("ls = %q", r.out)
+	}
+	h.run("profile", "use", "other")
+	if f, _ := config.Load(); f.Current != "other" {
+		t.Fatal("use didn't switch")
+	}
+	if r := h.run("profile", "rename", "other", "o2"); r.code != 0 {
+		t.Fatal(r.errOut)
+	}
+	if k, _ := config.GetKey("o2"); k != otherKey {
+		t.Fatal("rename lost the key")
+	}
+	if r := h.run("profile", "rm", "o2"); r.code != ExitUsage {
+		t.Fatal("rm without -y")
+	}
+	h.run("profile", "rm", "-y", "o2")
+	if k, _ := config.GetKey("o2"); k != "" {
+		t.Fatal("rm left the key")
+	}
+	h.run("logout", "my-app")
+	if r := h.run("get", "x", "-p", "my-app"); r.code != ExitAuth {
+		t.Fatalf("after logout: %d", r.code)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	r := h.run("status")
+	if r.code != 0 || !strings.Contains(r.out, "agent key for project my-app, read and write") {
+		t.Fatalf("status: %d %q %s", r.code, r.out, r.errOut)
+	}
+	if r := h.run("status", "--project", "other"); r.code != ExitAuth {
+		t.Fatalf("status mismatch: %d", r.code)
+	}
+}
+
+func TestEdit(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	h.tty = true
+	h.srv.Seed("my-app", "roadmap", "text/markdown", "# Roadmap\n")
+
+	// Not a terminal: refuse.
+	h.tty = false
+	if r := h.run("edit", "roadmap"); r.code != ExitUsage {
+		t.Fatalf("edit without tty: %d", r.code)
+	}
+	h.tty = true
+
+	// Unchanged: no write.
+	h.editor = func(string) error { return nil }
+	if r := h.run("edit", "roadmap"); !strings.Contains(r.errOut, "No changes") {
+		t.Fatalf("unchanged: %q", r.errOut)
+	}
+	// Changed: saved with If-Match; temp file has a .md extension.
+	var seenPath string
+	h.editor = func(p string) error {
+		seenPath = p
+		return os.WriteFile(p, []byte("# Roadmap\n- ship cyall\n"), 0o600)
+	}
+	if r := h.run("edit", "roadmap"); r.code != 0 {
+		t.Fatalf("edit: %d %s", r.code, r.errOut)
+	}
+	if filepath.Ext(seenPath) != ".md" {
+		t.Fatalf("temp file %s", seenPath)
+	}
+	if v, ver, _ := h.srv.Value("my-app", "roadmap"); v != "# Roadmap\n- ship cyall\n" || ver != 2 {
+		t.Fatalf("stored %q v%d", v, ver)
+	}
+
+	// New key: created.
+	h.editor = func(p string) error { return os.WriteFile(p, []byte(`{"a":1}`), 0o600) }
+	if r := h.run("edit", "cfg", "--type", "application/json"); r.code != 0 || !strings.Contains(r.errOut, "Created cfg") {
+		t.Fatalf("edit new: %d %s", r.code, r.errOut)
+	}
+
+	// Conflict: someone saves while we edit; we merge by hand.
+	h.srv.BeforePut = func() { h.srv.Seed("my-app", "roadmap", "text/markdown", "theirs\n") }
+	calls := 0
+	h.editor = func(p string) error {
+		calls++
+		if calls == 1 {
+			return os.WriteFile(p, []byte("mine\n"), 0o600)
+		}
+		b, _ := os.ReadFile(p)
+		if !strings.Contains(string(b), "<<<<<<< yours\nmine\n=======\ntheirs\n>>>>>>> theirs (v3)") {
+			t.Errorf("merge file = %q", b)
+		}
+		return os.WriteFile(p, []byte("mine and theirs\n"), 0o600)
+	}
+	h.stdin = "m\n"
+	if r := h.run("edit", "roadmap"); r.code != 0 {
+		t.Fatalf("edit conflict: %d %s", r.code, r.errOut)
+	}
+	if v, ver, _ := h.srv.Value("my-app", "roadmap"); v != "mine and theirs\n" || ver != 4 {
+		t.Fatalf("after merge %q v%d", v, ver)
+	}
+
+	// Conflict, abort: nothing overwritten, exit 5.
+	h.srv.BeforePut = func() { h.srv.Seed("my-app", "roadmap", "text/markdown", "theirs again\n") }
+	h.editor = func(p string) error { return os.WriteFile(p, []byte("mine 2\n"), 0o600) }
+	h.stdin = "a\n"
+	if r := h.run("edit", "roadmap"); r.code != ExitConflict {
+		t.Fatalf("abort: %d", r.code)
+	}
+	if v, _, _ := h.srv.Value("my-app", "roadmap"); v != "theirs again\n" {
+		t.Fatalf("abort overwrote: %q", v)
+	}
+}

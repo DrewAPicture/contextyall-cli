@@ -1,0 +1,156 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/zalando/go-keyring"
+)
+
+// KeyringService is the credential store's service name for cyall keys.
+const KeyringService = "cyall"
+
+var keyFormat = regexp.MustCompile(`^cyall_[A-Za-z0-9_-]{43}$`)
+
+// ValidKey reports whether s looks like a ContextY'all API key:
+// "cyall_" and 32 random bytes in unpadded base64url.
+func ValidKey(s string) bool { return keyFormat.MatchString(s) }
+
+// KeyPrefix is the part of a key that's safe to show: its first 12
+// characters, as the dashboard shows them.
+func KeyPrefix(s string) string {
+	if len(s) <= 12 {
+		return s
+	}
+	return s[:12] + "…"
+}
+
+// ErrNoCredentialStore means the OS has no usable credential store.
+var ErrNoCredentialStore = errors.New("no OS credential store is available")
+
+// GetKey reads a profile's key from the OS credential store.
+// Returns "" with no error when the profile has no key saved.
+func GetKey(profile string) (string, error) {
+	k, err := keyring.Get(KeyringService, profile)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrNoCredentialStore, err)
+	}
+	return k, nil
+}
+
+// SetKey saves a profile's key in the OS credential store.
+func SetKey(profile, key string) error {
+	if err := keyring.Set(KeyringService, profile, key); err != nil {
+		return fmt.Errorf("%w: %v", ErrNoCredentialStore, err)
+	}
+	return nil
+}
+
+// DeleteKey removes a profile's key. A key that isn't there is not an error.
+func DeleteKey(profile string) error {
+	err := keyring.Delete(KeyringService, profile)
+	if err == nil || errors.Is(err, keyring.ErrNotFound) {
+		return nil
+	}
+	return fmt.Errorf("%w: %v", ErrNoCredentialStore, err)
+}
+
+// Overrides are the values given on the command line ("" = not given).
+type Overrides struct {
+	Profile string
+	Host    string
+	Project string
+}
+
+// Resolved is what a command runs with, and where each value came from.
+type Resolved struct {
+	Profile, ProfileFrom string
+	Host, HostFrom       string
+	Project, ProjectFrom string
+	Key, KeyFrom         string
+	RepoFile             *RepoFile
+}
+
+// Resolve picks the profile, host, project and key for a command. Each comes
+// from the first of: flags, environment (CYALL_*), the nearest .cyall.toml
+// (profile and project only), the profile in config.toml and its key in the
+// credential store, then the current profile.
+func Resolve(f *File, o Overrides, cwd string, needKey bool) (*Resolved, error) {
+	r := &Resolved{}
+	rf, err := FindRepoFile(cwd)
+	if err != nil {
+		return nil, err
+	}
+	r.RepoFile = rf
+
+	pick := func(dst, from *string, vals ...[2]string) {
+		for _, v := range vals {
+			if v[0] != "" {
+				*dst, *from = v[0], v[1]
+				return
+			}
+		}
+	}
+	repoProfile, repoProject, repoSrc := "", "", ""
+	if rf != nil {
+		repoProfile, repoProject, repoSrc = rf.Profile, rf.Project, rf.Path
+	}
+	pick(&r.Profile, &r.ProfileFrom,
+		[2]string{o.Profile, "--profile"},
+		[2]string{os.Getenv("CYALL_PROFILE"), "CYALL_PROFILE"},
+		[2]string{repoProfile, repoSrc},
+		[2]string{f.Current, "current profile"},
+	)
+	var prof Profile
+	if r.Profile != "" {
+		p, ok := f.Profiles[r.Profile]
+		if !ok {
+			return nil, fmt.Errorf("profile %q (from %s) doesn't exist; run cyall profile ls, or cyall login --profile %s", r.Profile, r.ProfileFrom, r.Profile)
+		}
+		prof = p
+	}
+	profSrc := ""
+	if r.Profile != "" {
+		profSrc = "profile " + r.Profile
+	}
+	pick(&r.Host, &r.HostFrom,
+		[2]string{o.Host, "--host"},
+		[2]string{os.Getenv("CYALL_HOST"), "CYALL_HOST"},
+		[2]string{prof.Host, profSrc},
+	)
+	pick(&r.Project, &r.ProjectFrom,
+		[2]string{o.Project, "--project"},
+		[2]string{os.Getenv("CYALL_PROJECT"), "CYALL_PROJECT"},
+		[2]string{repoProject, repoSrc},
+		[2]string{prof.Project, profSrc},
+	)
+	if r.Host != "" {
+		h, err := NormalizeHost(r.Host)
+		if err != nil {
+			return nil, err
+		}
+		r.Host = h
+	}
+	if r.Project != "" && !ValidProjectKey(r.Project) {
+		return nil, fmt.Errorf("invalid project key %q (from %s)", r.Project, r.ProjectFrom)
+	}
+
+	if k := strings.TrimSpace(os.Getenv("CYALL_KEY")); k != "" {
+		r.Key, r.KeyFrom = k, "CYALL_KEY"
+	} else if r.Profile != "" && needKey {
+		k, err := GetKey(r.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("reading the key for profile %s: %w (set CYALL_KEY instead)", r.Profile, err)
+		}
+		if k != "" {
+			r.Key, r.KeyFrom = k, "credential store"
+		}
+	}
+	return r, nil
+}
