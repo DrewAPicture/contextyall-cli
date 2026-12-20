@@ -479,3 +479,76 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("abort overwrote: %q", v)
 	}
 }
+
+func TestReviewFixes(t *testing.T) {
+	h := newHarness(t)
+
+	// A .cyall.toml naming a profile this machine lacks doesn't block
+	// env-only use (CI).
+	os.WriteFile(filepath.Join(h.cwd, ".cyall.toml"), []byte("profile = \"nope\"\n"), 0o644)
+	t.Setenv("CYALL_HOST", h.srv.URL)
+	t.Setenv("CYALL_PROJECT", "my-app")
+	t.Setenv("CYALL_KEY", rwKey)
+	if r := h.run("put", "ci/x", "--value", "ok"); r.code != 0 {
+		t.Fatalf("env with missing repo profile: %d %s", r.code, r.errOut)
+	}
+	// Without the env, the missing profile is still reported.
+	t.Setenv("CYALL_HOST", "")
+	if r := h.run("get", "ci/x"); r.code != ExitUsage || !strings.Contains(r.errOut, `profile "nope"`) {
+		t.Fatalf("missing repo profile without env: %d %s", r.code, r.errOut)
+	}
+	// --profile naming a missing profile always fails.
+	t.Setenv("CYALL_HOST", h.srv.URL)
+	if r := h.run("get", "ci/x", "-p", "nope2"); r.code != ExitUsage {
+		t.Fatalf("missing --profile: %d", r.code)
+	}
+
+	// get returns a JSON entry's exact bytes, whitespace included.
+	body := "{\"a\": 1}\n"
+	h.srv.Seed("my-app", "cfg", "application/json", body)
+	if r := h.run("get", "cfg"); r.out != body {
+		t.Fatalf("get json = %q", r.out)
+	}
+
+	// Keys are counted in UTF-16 units, as the server counts them.
+	if r := h.run("put", strings.Repeat("界", 100), "--value", "x"); r.code != 0 {
+		t.Fatalf("100-char CJK key: %d %s", r.code, r.errOut)
+	}
+	if r := h.run("put", strings.Repeat("界", 256), "--value", "x"); r.code != ExitUsage {
+		t.Fatalf("256-char key: %d", r.code)
+	}
+
+	// edit: the temp file stays in its folder whatever the key holds, and
+	// [o]verwrite saves without reopening the editor.
+	h.tty = true
+	h.srv.Seed("my-app", `..\..\q?x`, "text/plain", "old\n")
+	h.srv.BeforePut = func() { h.srv.Seed("my-app", `..\..\q?x`, "text/plain", "theirs\n") }
+	calls := 0
+	h.editor = func(p string) error {
+		calls++
+		if b := filepath.Base(p); strings.ContainsAny(b, `\?`) || filepath.Base(filepath.Dir(p)) == "." {
+			t.Errorf("temp path %s", p)
+		}
+		return os.WriteFile(p, []byte("mine\n"), 0o600)
+	}
+	h.stdin = "o\n"
+	if r := h.run("edit", `..\..\q?x`); r.code != 0 {
+		t.Fatalf("overwrite: %d %s", r.code, r.errOut)
+	}
+	if calls != 1 {
+		t.Fatalf("editor opened %d times", calls)
+	}
+	if v, _, _ := h.srv.Value("my-app", `..\..\q?x`); v != "mine\n" {
+		t.Fatalf("after overwrite %q", v)
+	}
+}
+
+func TestSplitCommandLine(t *testing.T) {
+	got := splitCommandLine(`"C:\Program Files\ed.exe" -w`)
+	if len(got) != 2 || got[0] != `C:\Program Files\ed.exe` || got[1] != "-w" {
+		t.Fatalf("split = %q", got)
+	}
+	if got := splitCommandLine("  "); len(got) != 1 {
+		t.Fatalf("blank = %q", got)
+	}
+}

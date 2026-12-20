@@ -108,10 +108,18 @@ func Resolve(f *File, o Overrides, cwd string, needKey bool) (*Resolved, error) 
 		[2]string{f.Current, "current profile"},
 	)
 	var prof Profile
+	var missingProfile error
 	if r.Profile != "" {
 		p, ok := f.Profiles[r.Profile]
 		if !ok {
-			return nil, fmt.Errorf("profile %q (from %s) doesn't exist; run cyall profile ls, or cyall login --profile %s", r.Profile, r.ProfileFrom, r.Profile)
+			missingProfile = fmt.Errorf("profile %q (from %s) doesn't exist; run cyall profile ls, or cyall login --profile %s", r.Profile, r.ProfileFrom, r.Profile)
+			// A profile asked for by name must exist. One named by a
+			// .cyall.toml is only a default: on a machine without it (CI,
+			// say), the environment can supply everything instead.
+			if r.ProfileFrom == "--profile" || r.ProfileFrom == "CYALL_PROFILE" {
+				return nil, missingProfile
+			}
+			r.Profile, r.ProfileFrom = "", ""
 		}
 		prof = p
 	}
@@ -139,6 +147,10 @@ func Resolve(f *File, o Overrides, cwd string, needKey bool) (*Resolved, error) 
 	}
 	if r.Project != "" && !ValidProjectKey(r.Project) {
 		return nil, fmt.Errorf("invalid project key %q (from %s)", r.Project, r.ProjectFrom)
+	}
+
+	if missingProfile != nil && (r.Host == "" || (needKey && strings.TrimSpace(os.Getenv("CYALL_KEY")) == "")) {
+		return nil, missingProfile
 	}
 
 	if k := strings.TrimSpace(os.Getenv("CYALL_KEY")); k != "" {

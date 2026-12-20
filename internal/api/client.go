@@ -60,6 +60,7 @@ type Error struct {
 	Required       string // insufficient_scope only
 	CurrentVersion *int   // precondition_failed only
 	ETag           string // current ETag, when the server sent one
+	Location       string // a redirect's target, when the server sent one
 }
 
 func (e *Error) Error() string {
@@ -102,7 +103,7 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte, hdr http
 	}
 	hc := c.HTTP
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = &http.Client{CheckRedirect: NoRedirects}
 	}
 	start := time.Now()
 	if c.Trace != nil {
@@ -126,8 +127,13 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte, hdr http
 	return resp, data, nil
 }
 
+// NoRedirects is an http.Client CheckRedirect that never follows one. Go
+// re-sends a redirected PUT or DELETE as a GET, whose 200 would look like
+// success; a redirect is reported as an Error with its Location instead.
+func NoRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 func parseError(resp *http.Response, data []byte) *Error {
-	e := &Error{Status: resp.StatusCode, ETag: resp.Header.Get("ETag")}
+	e := &Error{Status: resp.StatusCode, ETag: resp.Header.Get("ETag"), Location: resp.Header.Get("Location")}
 	var b struct {
 		Error          string `json:"error"`
 		Required       string `json:"required"`
@@ -179,8 +185,10 @@ func (c *Client) Get(ctx context.Context, key string) (*Entry, error) {
 	}
 	e := &Entry{Meta: env.Meta, Raw: json.RawMessage(data)}
 	if isJSONType(env.ContentType) {
-		// The server splices the stored JSON text in as-is.
-		e.Body = []byte(env.Value)
+		// The server splices the stored JSON text in as-is, as the last
+		// member. Decoding drops whitespace around a value, so cut the
+		// stored text out of the envelope instead.
+		e.Body = splicedValue(data, env.Value)
 	} else {
 		var s string
 		if err := json.Unmarshal(env.Value, &s); err != nil {
@@ -189,6 +197,40 @@ func (c *Client) Get(ctx context.Context, key string) (*Entry, error) {
 		e.Body = []byte(s)
 	}
 	return e, nil
+}
+
+// splicedValue returns the text of the envelope's last member, "value",
+// exactly as the server sent it, whitespace included. It falls back to
+// value (the decoded bytes) when the envelope isn't shaped that way.
+func splicedValue(data []byte, value json.RawMessage) []byte {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return value
+	}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return value
+		}
+		if k, _ := t.(string); k == "value" {
+			rest := bytes.TrimLeft(data[dec.InputOffset():], " \t\r\n")
+			end := bytes.LastIndexByte(data, '}')
+			start := len(data) - len(rest)
+			if len(rest) == 0 || rest[0] != ':' || end < start+1 {
+				return value
+			}
+			raw := data[start+1 : end]
+			if !bytes.Equal(bytes.TrimSpace(raw), value) {
+				return value
+			}
+			return raw
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return value
+		}
+	}
+	return value
 }
 
 // PutOptions are the preconditions for Put.

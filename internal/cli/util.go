@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -49,8 +50,8 @@ func checkKey(key string) error {
 	switch {
 	case key == "":
 		return usageErr("entry key is empty")
-	case len(key) > 255:
-		return usageErr(fmt.Sprintf("entry key is %d characters; the limit is 255", len(key)))
+	case keyLen(key) > 255:
+		return usageErr(fmt.Sprintf("entry key is %d characters; the limit is 255", keyLen(key)))
 	case strings.ContainsFunc(key, func(r rune) bool { return r < 0x20 || r == 0x7f }):
 		return usageErr(fmt.Sprintf("entry key %q contains a control character", key))
 	case strings.HasSuffix(key, " "):
@@ -63,6 +64,9 @@ func checkKey(key string) error {
 	}
 	return nil
 }
+
+// keyLen counts a key as the server does: in UTF-16 code units.
+func keyLen(key string) int { return len(utf16.Encode([]rune(key))) }
 
 var extTypes = map[string]string{
 	".json": "application/json",

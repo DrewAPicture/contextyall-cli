@@ -81,7 +81,13 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	if err != nil {
 		return err
 	}
-	base := strings.ReplaceAll(key, "/", "_")
+	// Only safe characters, so the name stays inside dir on every OS.
+	base := strings.Map(func(r rune) rune {
+		if r < 0x80 && (r == '.' || r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return r
+		}
+		return '_'
+	}, key)
 	path := filepath.Join(dir, base+extForType(e.ContentType))
 	keepFile := false
 	defer func() {
@@ -95,12 +101,16 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	original := e.Body
 	etag := e.ETag
 	merging := false
+	reopen := true
 
 	for {
-		if err := a.RunEditor(path); err != nil {
-			keepFile = true
-			return fmt.Errorf("%w (your copy is in %s)", err, path)
+		if reopen {
+			if err := a.RunEditor(path); err != nil {
+				keepFile = true
+				return fmt.Errorf("%w (your copy is in %s)", err, path)
+			}
 		}
+		reopen = true
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -170,7 +180,9 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 		}
 		switch strings.ToLower(strings.TrimSpace(ans)) {
 		case "o", "overwrite":
+			// Save the copy as it is, without reopening the editor.
 			force = true
+			reopen = false
 			continue
 		case "s", "save":
 			keepFile = true

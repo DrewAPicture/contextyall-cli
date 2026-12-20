@@ -206,10 +206,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("meta"); q == "1" || q == "true" {
 			mm := meta(e)
 			if isJSON(e.ctype) {
-				mm["value"] = json.RawMessage(e.value)
-			} else {
-				mm["value"] = e.value
+				// As the server does: the stored JSON text is spliced in
+				// unchanged (json.RawMessage would be compacted), last.
+				head, _ := json.Marshal(mm)
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(200)
+				_, _ = io.WriteString(w, string(head[:len(head)-1])+`,"value":`+e.value+"}")
+				return
 			}
+			mm["value"] = e.value
 			writeJSON(w, 200, mm)
 			return
 		}

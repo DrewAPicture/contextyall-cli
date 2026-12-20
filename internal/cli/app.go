@@ -55,7 +55,7 @@ func NewApp() *App {
 		StdinTTY:  term.IsTerminal(int(os.Stdin.Fd())),
 		StdoutTTY: term.IsTerminal(int(os.Stdout.Fd())),
 		Getwd:     os.Getwd,
-		HTTP:      &http.Client{},
+		HTTP:      &http.Client{CheckRedirect: api.NoRedirects},
 	}
 	a.Color = a.StdoutTTY && os.Getenv("NO_COLOR") == ""
 	a.RunEditor = runEditor
@@ -184,6 +184,10 @@ func apiErr(err error, key string) error {
 			msg = "the body must be UTF-8 text"
 		case ae.Code == "invalid_content_type":
 			msg = "invalid content type"
+		case ae.Status >= 300 && ae.Status < 400 && ae.Location != "":
+			msg = fmt.Sprintf("the server redirected the request to %s; cyall doesn't follow redirects, so set the host to the address it should use (cyall login --host, or CYALL_HOST)", ae.Location)
+		case ae.Status >= 300 && ae.Status < 400:
+			msg = "the server redirected the request; check the host"
 		case ae.Status >= 500:
 			msg = "the server had an error"
 		default:
@@ -203,18 +207,68 @@ func runEditor(path string) error {
 	if ed == "" {
 		ed = os.Getenv("EDITOR")
 	}
-	if ed == "" {
+	if strings.TrimSpace(ed) == "" {
 		if isWindows() {
 			ed = "notepad"
 		} else {
 			ed = "vi"
 		}
 	}
-	parts := strings.Fields(ed)
-	cmd := exec.Command(parts[0], append(parts[1:], path)...)
+	cmd := editorCommand(ed, path)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("editor %q failed: %w", ed, err)
 	}
 	return nil
+}
+
+// editorCommand builds the command that opens path in ed, which may be a
+// program path with spaces, or a command line with arguments and quotes.
+func editorCommand(ed, path string) *exec.Cmd {
+	ed = strings.TrimSpace(ed)
+	if p, err := exec.LookPath(ed); err == nil {
+		return exec.Command(p, path)
+	}
+	if !isWindows() {
+		// As git does: let the shell parse the command line.
+		return exec.Command("sh", "-c", ed+` "$@"`, ed, path)
+	}
+	parts := splitCommandLine(ed)
+	return exec.Command(parts[0], append(parts[1:], path)...)
+}
+
+// splitCommandLine splits a command line on spaces outside double or
+// single quotes, removing the quotes. It never returns an empty slice for a
+// non-blank line.
+func splitCommandLine(s string) []string {
+	var parts []string
+	var cur strings.Builder
+	var quote rune
+	inWord := false
+	for _, r := range s {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote != 0:
+			cur.WriteRune(r)
+		case r == '"' || (r == '\'' && !isWindows()):
+			quote, inWord = r, true
+		case r == ' ' || r == '\t':
+			if inWord {
+				parts = append(parts, cur.String())
+				cur.Reset()
+				inWord = false
+			}
+		default:
+			cur.WriteRune(r)
+			inWord = true
+		}
+	}
+	if inWord {
+		parts = append(parts, cur.String())
+	}
+	if len(parts) == 0 {
+		parts = []string{s}
+	}
+	return parts
 }
