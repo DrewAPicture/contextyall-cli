@@ -154,7 +154,9 @@ func FindRepoFile(dir string) (*RepoFile, error) {
 		if err == nil {
 			return parseRepoFile(p, data)
 		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		// A .cyall.toml we can't read, or a folder by that name, in some
+		// ancestor (a shared folder, say) shouldn't break every command.
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) && !isDirErr(p) {
 			return nil, err
 		}
 		parent := filepath.Dir(dir)
@@ -209,4 +211,9 @@ func NormalizeHost(h string) (string, error) {
 		return "", fmt.Errorf("host %q must use http or https", h)
 	}
 	return strings.TrimRight(h, "/"), nil
+}
+
+func isDirErr(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }

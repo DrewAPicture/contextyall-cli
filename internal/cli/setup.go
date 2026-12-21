@@ -434,6 +434,9 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 				f.Current = nu
 			}
 			if err := f.Save(); err != nil {
+				if key != "" {
+					_ = config.DeleteKey(nu) // don't leave the key under a name config.toml doesn't have
+				}
 				return err
 			}
 			if key != "" {

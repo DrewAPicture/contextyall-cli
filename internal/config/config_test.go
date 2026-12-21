@@ -85,3 +85,13 @@ func TestResolvePrecedence(t *testing.T) {
 		t.Fatal("unknown profile accepted")
 	}
 }
+
+func TestRepoFileDirectoryIsIgnored(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, RepoFileName), 0o755)
+	sub := filepath.Join(dir, "a")
+	os.Mkdir(sub, 0o755)
+	if rf, err := FindRepoFile(sub); err != nil || rf != nil {
+		t.Fatalf("got %v, %v", rf, err)
+	}
+}
