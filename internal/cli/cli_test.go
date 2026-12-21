@@ -846,6 +846,7 @@ func TestSafeText(t *testing.T) {
 		"plain\ttext\nline\r\n": "plain\ttext\nline\r\n",
 		"\x1b]0;title\x07hi":    "^[]0;title^Ghi",
 		"over\rwrite":           "over^Mwrite",
+		"lone\x9b2J byte":       "lone<0x9B>2J byte",
 		"del\x7f c1\u009b31m":   "del^? c1<U+009B>31m",
 		"émoji ✓ \xff bad utf8": "émoji ✓ \xff bad utf8",
 	} {

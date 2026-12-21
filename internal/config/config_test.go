@@ -100,12 +100,12 @@ func TestRepoFileDirectoryIsIgnored(t *testing.T) {
 }
 
 func TestNormalizeHostPlainHTTPOnlyForLoopback(t *testing.T) {
-	for _, h := range []string{"http://localhost:3000", "http://127.0.0.1:8080", "http://127.9.9.9", "http://[::1]:3000", "http://app.localhost", "http://LOCALHOST."} {
+	for _, h := range []string{"http://localhost:3000", "http://127.0.0.1:8080", "http://127.9.9.9", "http://[::1]:3000", "http://LOCALHOST."} {
 		if _, err := NormalizeHost(h); err != nil {
 			t.Errorf("%s refused: %v", h, err)
 		}
 	}
-	for _, h := range []string{"http://contextyall.example", "http://10.0.0.5:3000", "http://localhost.example.com", "http://192.168.1.2"} {
+	for _, h := range []string{"http://contextyall.example", "http://10.0.0.5:3000", "http://localhost.example.com", "http://192.168.1.2", "http://app.localhost"} {
 		if _, err := NormalizeHost(h); err == nil || !strings.Contains(err.Error(), "https") {
 			t.Errorf("%s accepted: %v", h, err)
 		}
@@ -171,5 +171,22 @@ func TestSavedKeyOnlyGoesToItsOwnHost(t *testing.T) {
 	t.Setenv("CYALL_KEY", key)
 	if r, _ = Resolve(f, Overrides{}, dir, true); r.Key != key || r.KeyFrom != "CYALL_KEY" {
 		t.Fatalf("CYALL_KEY: %+v", r)
+	}
+}
+
+func TestRepoFileWritableByAnyoneIsIgnored(t *testing.T) {
+	if isWindows() {
+		t.Skip("no owner checks on Windows")
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, RepoFileName)
+	os.WriteFile(p, []byte("profile = \"planted\"\n"), 0o644)
+	os.Chmod(p, 0o666)
+	if rf, err := FindRepoFile(dir); err != nil || rf != nil {
+		t.Fatalf("world-writable file used: %+v %v", rf, err)
+	}
+	os.Chmod(p, 0o644)
+	if rf, err := FindRepoFile(dir); err != nil || rf == nil {
+		t.Fatalf("own file ignored: %+v %v", rf, err)
 	}
 }

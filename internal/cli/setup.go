@@ -127,6 +127,9 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			var ae *api.Error
 			switch {
 			case err == nil:
+				if !config.ValidProjectKey(who.Project) {
+					return &ExitError{Code: ExitFailure, Msg: fmt.Sprintf("the server named an invalid project %q for this key; nothing was saved", who.Project)}
+				}
 				if project != "" && project != who.Project {
 					return usageErr(fmt.Sprintf("this key belongs to project %s, not %s", who.Project, project))
 				}
@@ -631,8 +634,8 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 				}
 			} else {
 				tw := tabwriter.NewWriter(a.Out, 0, 0, 2, ' ', 0)
-				fmt.Fprintf(tw, "Server\t%s\n", serverLine)
-				fmt.Fprintf(tw, "Access\t%s\n", keyLine)
+				fmt.Fprintf(tw, "Server\t%s\n", safeLine(serverLine))
+				fmt.Fprintf(tw, "Access\t%s\n", safeLine(keyLine))
 				_ = tw.Flush()
 			}
 			return problem

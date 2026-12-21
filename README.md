@@ -55,7 +55,7 @@ A profile is a named server, project and API key. `cyall login` asks the server 
 - The key goes in the OS credential store: macOS Keychain, Windows Credential Manager, or the Secret Service (GNOME Keyring, KWallet) on Linux. It is never written to a file and never printed in full: `cyall` shows only the key's public id (`cyall_<id>_…`), the same id the server's admin API lists, or the first 12 characters of an older key that has no id.
 - On machines without a credential store (containers, CI runners), skip `login` and set `CYALL_HOST`, `CYALL_PROJECT` and `CYALL_KEY`.
 - A profile's saved key is only ever sent to that profile's own server. If `--host` or `CYALL_HOST` points somewhere else, set `CYALL_KEY` for that server.
-- Servers must use `https://`. Plain `http://` is allowed only for this machine (`localhost`, `*.localhost`, `127.0.0.1`, `::1`), since every request carries a key.
+- Servers must use `https://`. Plain `http://` is allowed only for this machine (`localhost`, `127.0.0.1`, `::1`), since every request carries a key.
 
 Each setting comes from the first of these that has it:
 
@@ -75,7 +75,7 @@ profile = "my-app"
 
 It may only set `profile` or `project`. It can't hold a key or a server, so a cloned repository can never point `cyall` somewhere you didn't choose.
 
-`cyall` looks in the current folder and its parents, but no higher than the top of the repository (the nearest folder with `.git`) or your home folder. Outside both, only the current folder counts, so a `.cyall.toml` left in a shared folder such as `/tmp` can't change which profile commands below it use.
+`cyall` looks in the current folder and its parents, but no higher than the top of the repository (the nearest folder with `.git`) or your home folder. Outside both, only the current folder counts, so a `.cyall.toml` left in a shared folder such as `/tmp` can't change which profile commands below it use. On macOS and Linux, a `.cyall.toml` or `.git` owned by another user, or a `.cyall.toml` anyone can write to, is ignored. A `.cyall.toml` above the repository (one file covering several repositories) no longer applies: put one in each repository.
 
 ## Scripts and agents
 

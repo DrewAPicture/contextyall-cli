@@ -156,6 +156,11 @@ func FindRepoFile(dir string) (*RepoFile, error) {
 	for {
 		p := filepath.Join(dir, RepoFileName)
 		data, err := os.ReadFile(p)
+		if err == nil && !ownedByMe(p) {
+			// Someone else's file (planted in a shared folder, say) doesn't
+			// get to pick the profile.
+			err = fs.ErrPermission
+		}
 		if err == nil {
 			return parseRepoFile(p, data)
 		}
@@ -173,12 +178,12 @@ func FindRepoFile(dir string) (*RepoFile, error) {
 }
 
 // searchBoundary is the highest folder FindRepoFile may look in: the
-// nearest ancestor of dir (or dir) that holds .git, else the home folder
+// nearest ancestor of dir (or dir) that holds a .git of ours, else the home folder
 // when dir is inside it, else dir itself.
 func searchBoundary(dir string) string {
 	home, _ := os.UserHomeDir()
 	for d := dir; ; {
-		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+		if g := filepath.Join(d, ".git"); exists(g) && ownedByMe(g) {
 			return d
 		}
 		if home != "" && samePath(d, home) {
@@ -224,7 +229,7 @@ func samePath(a, b string) bool {
 
 // NormalizeHost trims a host to scheme://host[:port][/path] with no trailing
 // slash, adding https:// when no scheme is given. Plain http:// is allowed
-// only for this machine (localhost, *.localhost, 127.0.0.0/8, ::1), since
+// only for this machine (localhost, 127.0.0.0/8, ::1), since
 // every request carries an API key.
 func NormalizeHost(h string) (string, error) {
 	h = strings.TrimSpace(h)
@@ -250,11 +255,16 @@ func NormalizeHost(h string) (string, error) {
 // IsLoopback reports whether a host name or IP address is this machine.
 func IsLoopback(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
 }
 
 func isDirErr(p string) bool {

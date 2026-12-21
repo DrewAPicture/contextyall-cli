@@ -138,8 +138,9 @@ func prettyJSON(b []byte) []byte {
 // entry can't move the cursor, rewrite the screen or set the window title.
 // Newlines, tabs and CRLF line endings pass through. Other C0 controls (ESC
 // and a lone CR included) and DEL
-// are shown in caret notation (^[, ^?); C1 controls as <U+009B>. Invalid
-// UTF-8 is left for the terminal to show as replacement characters.
+// are shown in caret notation (^[, ^?); C1 controls as <U+009B> (or <0x9B> for a lone
+// byte). Other invalid UTF-8 is left for the terminal to show as
+// replacement characters.
 func safeText(b []byte) []byte {
 	clean := true
 	for i := 0; i < len(b); {
@@ -159,6 +160,8 @@ func safeText(b []byte) []byte {
 		switch {
 		case !isUnsafeRune(b, i, r, n):
 			out = append(out, b[i:i+n]...)
+		case r == utf8.RuneError && n == 1:
+			out = fmt.Appendf(out, "<0x%02X>", b[i])
 		case r == 0x7f:
 			out = append(out, '^', '?')
 		case r < 0x20:
@@ -173,7 +176,9 @@ func safeText(b []byte) []byte {
 
 func isUnsafeRune(b []byte, i int, r rune, n int) bool {
 	if r == utf8.RuneError && n == 1 {
-		return false
+		// A lone byte 0x80-0x9F is a C1 control (0x9B is CSI) to a
+		// terminal not in UTF-8 mode.
+		return b[i] >= 0x80 && b[i] <= 0x9f
 	}
 	if r == '\r' && i+1 < len(b) && b[i+1] == '\n' {
 		return false
