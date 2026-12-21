@@ -181,7 +181,10 @@ func apiErr(err error, key string) error {
 		case ae.Code == "precondition_failed" && ae.CurrentVersion != nil:
 			msg = fmt.Sprintf("%s was changed by someone else (now v%d)", subject, *ae.CurrentVersion)
 		case ae.Code == "precondition_failed":
-			msg = fmt.Sprintf("%s already exists", subject)
+			// No current version: the entry is gone (an If-Match on an
+			// entry deleted since that ETag). put --create says "already
+			// exists" itself.
+			msg = fmt.Sprintf("%s was deleted by someone else", subject)
 		case ae.Code == "entry_too_large":
 			msg = fmt.Sprintf("%s is larger than the server allows", subject)
 		case ae.Code == "invalid_key":

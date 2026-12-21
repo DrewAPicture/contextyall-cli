@@ -108,6 +108,14 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	// keep leaves the user's copy in place and names it in the error.
 	keep := func(err error) error {
 		keepFile = true
+		// Execute prints only an ExitError's Msg, so put the path there
+		// rather than in a wrapper it would drop.
+		var ee *ExitError
+		if errors.As(err, &ee) {
+			cp := *ee
+			cp.Msg = fmt.Sprintf("%s (your copy is in %s)", ee.Msg, path)
+			return &cp
+		}
 		return fmt.Errorf("%w (your copy is in %s)", err, path)
 	}
 	original := e.Body

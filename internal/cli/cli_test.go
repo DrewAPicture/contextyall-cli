@@ -687,3 +687,33 @@ func TestPutEmptyStdinAndTimeout(t *testing.T) {
 		t.Fatalf("--timeout -1s: %d %s", r.code, r.errOut)
 	}
 }
+
+func TestReviewRound6(t *testing.T) {
+	h := newHarness(t)
+
+	// A failed save names the kept copy, even when the error is an API error.
+	h.srv.Seed("my-app", "roadmap", "text/markdown", "v1\n")
+	h.login(roKey)
+	var copyPath string
+	h.editor = func(p string) error {
+		copyPath = p
+		return os.WriteFile(p, []byte("mine\n"), 0o600)
+	}
+	h.tty = true
+	r := h.run("edit", "roadmap")
+	h.tty = false
+	if r.code == 0 || copyPath == "" || !strings.Contains(r.errOut, copyPath) || !strings.Contains(r.errOut, "[insufficient_scope]") {
+		t.Fatalf("edit with read-only key: %d %s", r.code, r.errOut)
+	}
+	if b, err := os.ReadFile(copyPath); err != nil || string(b) != "mine\n" {
+		t.Fatalf("copy after failed save: %q %v", b, err)
+	}
+	os.RemoveAll(filepath.Dir(copyPath))
+
+	// put --if-match on an entry deleted since that ETag doesn't say "already exists".
+	h.login(rwKey)
+	r = h.run("put", "gone", "--value", "x", "--if-match", `"999-v1"`)
+	if r.code != ExitConflict || strings.Contains(r.errOut, "already exists") || !strings.Contains(r.errOut, "gone was deleted") {
+		t.Fatalf("if-match on deleted entry: %d %s", r.code, r.errOut)
+	}
+}
