@@ -36,15 +36,17 @@ func PublicID(s string) string {
 
 // KeyPrefix is the part of a key that's safe to show. For a current-format
 // key that's "cyall_" and its public id, which the admin API also lists; for
-// a legacy key, its first 12 characters.
+// a legacy key, its first 12 characters. Anything that isn't a valid key
+// (a mistyped CYALL_KEY, say) is never shown at all, since it might be a
+// short secret of some other kind.
 func KeyPrefix(s string) string {
 	if id := PublicID(s); id != "" {
 		return "cyall_" + id + "_…"
 	}
-	if len(s) <= 12 {
-		return s
+	if legacyKeyFormat.MatchString(s) {
+		return s[:12] + "…"
 	}
-	return s[:12] + "…"
+	return "(not a valid key)"
 }
 
 // ErrNoCredentialStore means the OS has no usable credential store.
