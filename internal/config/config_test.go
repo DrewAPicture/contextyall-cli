@@ -16,8 +16,18 @@ func TestValidKey(t *testing.T) {
 			t.Errorf("accepted %q", k)
 		}
 	}
-	if KeyPrefix(good) != "cyall_abcdef…" {
-		t.Errorf("prefix %q", KeyPrefix(good))
+	if KeyPrefix(good) != "cyall_abcdef…" || PublicID(good) != "" {
+		t.Errorf("legacy prefix %q", KeyPrefix(good))
+	}
+	cur := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	if !ValidKey(cur) || PublicID(cur) != "Ab12Cd34Ef56Gh78" || KeyPrefix(cur) != "cyall_Ab12Cd34Ef56Gh78_…" {
+		t.Errorf("current format: valid=%v id=%q prefix=%q", ValidKey(cur), PublicID(cur), KeyPrefix(cur))
+	}
+	// Base58 leaves out 0, O, I and l; a short id is malformed.
+	for _, k := range []string{cur[:len(cur)-1] + "0", "cyall_Ab12Cd34Ef56Gh7_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijk"} {
+		if ValidKey(k) {
+			t.Errorf("accepted %q", k)
+		}
 	}
 }
 

@@ -47,6 +47,7 @@ type Entry struct {
 
 // Whoami describes the key making the request.
 type Whoami struct {
+	ID      string   `json:"id,omitempty"` // the key's public id (server 1.1.0 and later)
 	Project string   `json:"project"`
 	Kind    string   `json:"kind"`
 	Scopes  []string `json:"scopes"`

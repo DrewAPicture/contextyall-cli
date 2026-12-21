@@ -13,15 +13,34 @@ import (
 // KeyringService is the credential store's service name for cyall keys.
 const KeyringService = "cyall"
 
-var keyFormat = regexp.MustCompile(`^cyall_[A-Za-z0-9_-]{43}$`)
+var (
+	// cyall_<16-character public id>_<43 base58 characters>: keys issued by
+	// the admin API (server 1.1.0 and later).
+	keyFormat = regexp.MustCompile(`^cyall_([A-Za-z0-9]{16})_[1-9A-HJ-NP-Za-km-z]{43}$`)
+	// cyall_<43 base64url characters>: keys from before public ids. They
+	// still work on every server.
+	legacyKeyFormat = regexp.MustCompile(`^cyall_[A-Za-z0-9_-]{43}$`)
+)
 
-// ValidKey reports whether s looks like a ContextY'all API key:
-// "cyall_" and 32 random bytes in unpadded base64url.
-func ValidKey(s string) bool { return keyFormat.MatchString(s) }
+// ValidKey reports whether s looks like a ContextY'all API key, in either
+// the current or the legacy format.
+func ValidKey(s string) bool { return keyFormat.MatchString(s) || legacyKeyFormat.MatchString(s) }
 
-// KeyPrefix is the part of a key that's safe to show: its first 12
-// characters, as the dashboard shows them.
+// PublicID returns the public id a current-format key carries, or "".
+func PublicID(s string) string {
+	if m := keyFormat.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// KeyPrefix is the part of a key that's safe to show. For a current-format
+// key that's "cyall_" and its public id, which the admin API also lists; for
+// a legacy key, its first 12 characters.
 func KeyPrefix(s string) string {
+	if id := PublicID(s); id != "" {
+		return "cyall_" + id + "_…"
+	}
 	if len(s) <= 12 {
 		return s
 	}

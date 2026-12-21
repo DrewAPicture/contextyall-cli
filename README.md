@@ -52,7 +52,7 @@ Global flags: `-p/--profile`, `--host`, `--project`, `--json`, `-q/--quiet`, `--
 A profile is a named server, project and API key. `cyall login` asks the server which project a key belongs to, names the profile after it (or `--profile <name>`), and makes it the current profile.
 
 - The profile's server and project go in `config.toml`, in `$XDG_CONFIG_HOME/cyall/` if set, else `~/Library/Application Support/cyall/` (macOS), `%AppData%\cyall\` (Windows) or `~/.config/cyall/` (Linux).
-- The key goes in the OS credential store: macOS Keychain, Windows Credential Manager, or the Secret Service (GNOME Keyring, KWallet) on Linux. It is never written to a file and never printed in full.
+- The key goes in the OS credential store: macOS Keychain, Windows Credential Manager, or the Secret Service (GNOME Keyring, KWallet) on Linux. It is never written to a file and never printed in full: `cyall` shows only the key's public id (`cyall_<id>_…`), the same id the server's admin API lists, or the first 12 characters of an older key that has no id.
 - On machines without a credential store (containers, CI runners), skip `login` and set `CYALL_HOST`, `CYALL_PROJECT` and `CYALL_KEY`.
 
 Each setting comes from the first of these that has it:

@@ -89,7 +89,7 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 				return argsErr(cmd, "no terminal to ask for the key: pipe it in with --key-stdin")
 			}
 			if !config.ValidKey(key) {
-				return usageErr("that doesn't look like a ContextY'all API key (cyall_ followed by 43 characters)")
+				return usageErr("that doesn't look like a ContextY'all API key (it should start with cyall_)")
 			}
 
 			c := a.newClient(host, "", key)
@@ -504,6 +504,9 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 					keyLine = fmt.Sprintf("%s key for project %s, %s", who.Kind, who.Project, scopesText(who.Scopes))
 					if who.Label != "" {
 						keyLine += fmt.Sprintf(" (%q)", who.Label)
+					}
+					if who.ID != "" {
+						keyLine += ", key id " + who.ID
 					}
 					if r.Project != "" && who.Project != r.Project {
 						keyLine += fmt.Sprintf("; but the project in use is %s, so entry commands will get 404", r.Project)

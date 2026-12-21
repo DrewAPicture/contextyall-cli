@@ -19,6 +19,7 @@ import (
 
 // Key is an API key the fake accepts.
 type Key struct {
+	ID      string
 	Project string
 	Kind    string
 	Scopes  []string
@@ -151,7 +152,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		writeJSON(w, 200, map[string]any{"project": k.Project, "kind": k.Kind, "scopes": k.Scopes, "label": k.Label})
+		writeJSON(w, 200, map[string]any{"id": k.ID, "project": k.Project, "kind": k.Kind, "scopes": k.Scopes, "label": k.Label})
 		return
 	}
 	m := projectPath.FindStringSubmatch(r.URL.EscapedPath())

@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	rwKey    = "cyall_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	roKey    = "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	rwKey    = "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij" // current format
+	roKey    = "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"                  // legacy format
 	otherKey = "cyall_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
 )
 
@@ -37,7 +37,7 @@ func newHarness(t *testing.T) *harness {
 		t.Setenv(v, "")
 	}
 	srv := fakeserver.New(map[string]fakeserver.Key{
-		rwKey:    {Project: "my-app", Kind: "agent", Scopes: []string{"entries:read", "entries:write"}, Label: "test agent"},
+		rwKey:    {ID: "Ab12Cd34Ef56Gh78", Project: "my-app", Kind: "agent", Scopes: []string{"entries:read", "entries:write"}, Label: "test agent"},
 		roKey:    {Project: "my-app", Kind: "consumer", Scopes: []string{"entries:read"}},
 		otherKey: {Project: "other", Kind: "agent", Scopes: []string{"entries:read", "entries:write"}},
 	})
@@ -398,7 +398,7 @@ func TestStatus(t *testing.T) {
 	h := newHarness(t)
 	h.login(rwKey)
 	r := h.run("status")
-	if r.code != 0 || !strings.Contains(r.out, "agent key for project my-app, read and write") {
+	if r.code != 0 || !strings.Contains(r.out, "agent key for project my-app, read and write") || !strings.Contains(r.out, "key id Ab12Cd34Ef56Gh78") || !strings.Contains(r.out, "cyall_Ab12Cd34Ef56Gh78_…") {
 		t.Fatalf("status: %d %q %s", r.code, r.out, r.errOut)
 	}
 	if r := h.run("status", "--project", "other"); r.code != ExitAuth {
