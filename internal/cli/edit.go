@@ -103,6 +103,11 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	if err := os.WriteFile(path, e.Body, 0o600); err != nil {
 		return err
 	}
+	// keep leaves the user's copy in place and names it in the error.
+	keep := func(err error) error {
+		keepFile = true
+		return fmt.Errorf("%w (your copy is in %s)", err, path)
+	}
 	original := e.Body
 	etag := e.ETag
 	merging := false
@@ -111,14 +116,13 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	for {
 		if reopen {
 			if err := a.RunEditor(path); err != nil {
-				keepFile = true
-				return fmt.Errorf("%w (your copy is in %s)", err, path)
+				return keep(err)
 			}
 		}
 		reopen = true
 		body, err := os.ReadFile(path)
 		if err != nil {
-			return err
+			return keep(err)
 		}
 		if bytes.Equal(body, original) && merging {
 			keepFile = true
@@ -135,7 +139,7 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 		if err := checkBody(body, e.ContentType, "your edit"); err != nil {
 			ans, perr := a.prompt(fmt.Sprintf("%s\n[e]dit again or [a]bort (keeps your copy)?", err.Error()), "e")
 			if perr != nil {
-				return perr
+				return keep(perr)
 			}
 			if strings.HasPrefix(strings.ToLower(ans), "e") {
 				continue
@@ -163,8 +167,7 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 			return nil
 		}
 		if !errors.As(err, &ae) || ae.Status != 412 {
-			keepFile = true
-			return fmt.Errorf("%w (your copy is in %s)", apiErr(err, key), path)
+			return keep(apiErr(err, key))
 		}
 
 		// Someone saved first. Fetch their version and let the user decide.
@@ -172,8 +175,7 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 		theirs, gerr := c.Get(ctx, key)
 		cancel()
 		if gerr != nil && !(errors.As(gerr, &ae) && ae.Status == 404) {
-			keepFile = true
-			return fmt.Errorf("%w (your copy is in %s)", apiErr(gerr, key), path)
+			return keep(apiErr(gerr, key))
 		}
 		desc := "deleted it"
 		if theirs != nil {
@@ -181,7 +183,7 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 		}
 		ans, perr := a.prompt(fmt.Sprintf("Someone %s while you were editing %s. Nothing was overwritten.\n[m]erge by hand, [s]ave your copy to a file, [o]verwrite theirs, or [a]bort?", desc, key), "m")
 		if perr != nil {
-			return perr
+			return keep(perr)
 		}
 		switch strings.ToLower(strings.TrimSpace(ans)) {
 		case "o", "overwrite":
@@ -209,8 +211,16 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 				isNew = true
 			}
 			merged := conflictMarkers(body, theirBody, label)
-			if err := os.WriteFile(path, merged, 0o600); err != nil {
-				return err
+			// Write the merge beside the copy, then replace it, so a failed
+			// write can't truncate the user's edits.
+			tmp := path + ".merge"
+			if err := os.WriteFile(tmp, merged, 0o600); err != nil {
+				os.Remove(tmp)
+				return keep(err)
+			}
+			if err := os.Rename(tmp, path); err != nil {
+				os.Remove(tmp)
+				return keep(err)
 			}
 			original = merged
 			merging = true

@@ -43,7 +43,9 @@ func newLoginCmd(a *App) *cobra.Command {
 
 login asks for the server and the key, which is read without echo. The server
 defaults to the host of the profile --profile names, if it exists, else
-` + DefaultHost + `; --host or CYALL_HOST answer the question. The server
+` + DefaultHost + `; --host or CYALL_HOST answer the question. With
+--key-stdin there is no question, so pass --host or set CYALL_HOST unless
+--profile names a profile that has a host. The server
 says which project the key belongs to, and the profile is named after that
 project unless --profile names it. The key is
 saved in your OS credential store (macOS Keychain, Windows Credential Manager,
@@ -79,6 +81,10 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 					return err
 				}
 				host = h
+			}
+			if host == "" && fallback == DefaultHost {
+				// Without a prompt, don't guess: the key may be for another server.
+				return usageErr("no terminal to ask for the server: pass --host (or set CYALL_HOST), as in --host " + DefaultHost)
 			}
 			if host == "" {
 				host = fallback
@@ -157,6 +163,7 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			if !config.ValidProfileName(name) {
 				return usageErr(fmt.Sprintf("invalid profile name %q", name))
 			}
+			oldKey, _ := config.GetKey(name)
 			if err := config.SetKey(name, key); err != nil {
 				return &ExitError{Code: ExitFailure, Msg: fmt.Sprintf("couldn't save the key: %v. Nothing was saved. On machines without a credential store, set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead", err)}
 			}
@@ -166,6 +173,13 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 				f.Current = name
 			}
 			if err := f.Save(); err != nil {
+				// Put the old key back, so the profile never pairs the new
+				// key with the old host.
+				if oldKey != "" {
+					_ = config.SetKey(name, oldKey)
+				} else {
+					_ = config.DeleteKey(name)
+				}
 				return err
 			}
 			if a.jsonOut {

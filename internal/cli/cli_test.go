@@ -174,6 +174,12 @@ func TestLoginSavesProfileAndKey(t *testing.T) {
 	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--project", "other"); r.code != ExitUsage {
 		t.Fatalf("project mismatch: %d", r.code)
 	}
+	// --key-stdin with no --host, CYALL_HOST or --profile host doesn't guess
+	// the server.
+	h.stdin = rwKey
+	if r := h.run("login", "--key-stdin"); r.code != ExitUsage || !strings.Contains(r.errOut, "--host") {
+		t.Fatalf("key-stdin without host: %d %s", r.code, r.errOut)
+	}
 	// Without a terminal and without --key-stdin, login refuses to prompt.
 	if r := h.run("login", "--host", h.srv.URL); r.code != ExitUsage || !strings.Contains(r.errOut, "--key-stdin") {
 		t.Fatalf("no tty: %d %s", r.code, r.errOut)
@@ -478,6 +484,23 @@ func TestEdit(t *testing.T) {
 	if v, _, _ := h.srv.Value("my-app", "roadmap"); v != "theirs again\n" {
 		t.Fatalf("abort overwrote: %q", v)
 	}
+
+	// Conflict, and the prompt gets EOF: the copy is kept, not deleted.
+	h.srv.BeforePut = func() { h.srv.Seed("my-app", "roadmap", "text/markdown", "theirs 3\n") }
+	var copyPath string
+	h.editor = func(p string) error {
+		copyPath = p
+		return os.WriteFile(p, []byte("mine 3\n"), 0o600)
+	}
+	h.stdin = ""
+	r := h.run("edit", "roadmap")
+	if r.code == 0 || !strings.Contains(r.errOut, copyPath) {
+		t.Fatalf("prompt EOF: %d %s", r.code, r.errOut)
+	}
+	if b, err := os.ReadFile(copyPath); err != nil || string(b) != "mine 3\n" {
+		t.Fatalf("copy after prompt EOF: %q %v", b, err)
+	}
+	os.RemoveAll(filepath.Dir(copyPath))
 }
 
 func TestReviewFixes(t *testing.T) {
