@@ -41,6 +41,7 @@ func writeJSON(a *App, v any) error {
 	if a.StdoutTTY {
 		enc.SetIndent("", "  ")
 	}
+	a.wroteJSON = true
 	return enc.Encode(v)
 }
 
@@ -60,6 +61,11 @@ func checkKey(key string) error {
 	for _, seg := range strings.Split(key, "/") {
 		if seg == "" {
 			return usageErr(fmt.Sprintf("entry key %q has an empty segment (a leading, trailing or double slash)", key))
+		}
+		// The server would take these, but a proxy or URL library on the way
+		// may resolve them, so the request could reach a different entry.
+		if seg == "." || seg == ".." {
+			return usageErr(fmt.Sprintf("entry key %q has a %q segment, which cyall can't send safely", key, seg))
 		}
 	}
 	return nil

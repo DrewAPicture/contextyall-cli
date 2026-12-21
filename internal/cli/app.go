@@ -44,6 +44,10 @@ type App struct {
 	jsonOut, quiet, noColor bool
 	verbose                 bool
 	timeout                 time.Duration
+
+	// wroteJSON is set once a --json result is on stdout, so a later error
+	// doesn't add a second JSON document after it.
+	wroteJSON bool
 }
 
 // NewApp wires the real terminal, network and editor.

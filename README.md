@@ -75,7 +75,7 @@ It may only set `profile` or `project`. It can't hold a key or a server, so a cl
 
 ## Scripts and agents
 
-- Data goes to stdout and messages to stderr. `--json` gives machine-readable output (and errors) on stdout.
+- Data goes to stdout and messages to stderr. `--json` gives machine-readable output on stdout, always as a single JSON document: the result, or an error object if the command failed before writing one. A command that fails after writing its result (`status`, or `rm` part-way through a list) leaves the result as the only document; the exit code and stderr say what went wrong.
 - Nothing prompts without a terminal: a command that would ask fails and names the flag that answers it (`-y`, `--key-stdin`).
 - Exit codes:
 

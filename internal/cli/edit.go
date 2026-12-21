@@ -88,6 +88,11 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 		}
 		return '_'
 	}, key)
+	// Keys run to 255 characters; keep the name well inside NAME_MAX and
+	// Windows' MAX_PATH. The end of the key is the most telling part.
+	if len(base) > 80 {
+		base = base[len(base)-80:]
+	}
 	path := filepath.Join(dir, base+extForType(e.ContentType))
 	keepFile := false
 	defer func() {

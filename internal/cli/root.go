@@ -140,7 +140,10 @@ func Execute(a *App, args []string) int {
 	if ee.Usage != "" {
 		fmt.Fprintf(a.Err, "Usage: %s\nRun '%s --help' for more.\n", ee.Usage, commandPath(ee.Usage))
 	}
-	if a.jsonOut {
+	// With --json, stdout holds exactly one document: when the command has
+	// already written its result (status, or rm part-way through), the error
+	// goes only to stderr and the exit code.
+	if a.jsonOut && !a.wroteJSON {
 		out := map[string]any{"error": "cli_error", "message": ee.Msg, "exitCode": ee.Code}
 		if ee.API != nil {
 			out["status"] = ee.API.Status

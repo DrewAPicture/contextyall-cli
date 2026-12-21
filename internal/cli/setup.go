@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -40,9 +41,11 @@ func newLoginCmd(a *App) *cobra.Command {
 		Short: "Save an API key as a profile",
 		Long: `Check an API key with the server and save it as a profile.
 
-login asks for the server (default ` + DefaultHost + `) and the key, which
-is read without echo. The server says which project the key belongs to, and
-the profile is named after that project unless --profile names it. The key is
+login asks for the server and the key, which is read without echo. The server
+defaults to the host of the profile --profile names, if it exists, else
+` + DefaultHost + `; --host or CYALL_HOST answer the question. The server
+says which project the key belongs to, and the profile is named after that
+project unless --profile names it. The key is
 saved in your OS credential store (macOS Keychain, Windows Credential Manager,
 or the Secret Service on Linux); the profile's host and project go in
 config.toml. The new profile becomes the current one unless --no-switch.
@@ -54,18 +57,33 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
   printf %s "$KEY" | cyall login --key-stdin --host https://contextyall.dev`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			f, err := config.Load()
+			if err != nil {
+				return err
+			}
+			// The host: --host, else CYALL_HOST, else the host of the profile
+			// being replaced, else (after asking, on a terminal) the default.
+			// A key is never sent to the default server when the profile it
+			// is for points somewhere else.
 			host := a.host
+			if host == "" {
+				host = os.Getenv("CYALL_HOST")
+			}
+			fallback := DefaultHost
+			if p, ok := f.Profiles[a.profile]; ok && a.profile != "" && p.Host != "" {
+				fallback = p.Host
+			}
 			if host == "" && a.Interactive() && !keyStdin {
-				h, err := a.prompt("Server", DefaultHost)
+				h, err := a.prompt("Server", fallback)
 				if err != nil {
 					return err
 				}
 				host = h
 			}
 			if host == "" {
-				host = DefaultHost
+				host = fallback
 			}
-			host, err := config.NormalizeHost(host)
+			host, err = config.NormalizeHost(host)
 			if err != nil {
 				return usageErr(err.Error())
 			}
@@ -139,10 +157,6 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			if !config.ValidProfileName(name) {
 				return usageErr(fmt.Sprintf("invalid profile name %q", name))
 			}
-			f, err := config.Load()
-			if err != nil {
-				return err
-			}
 			if err := config.SetKey(name, key); err != nil {
 				return &ExitError{Code: ExitFailure, Msg: fmt.Sprintf("couldn't save the key: %v. Nothing was saved. On machines without a credential store, set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead", err)}
 			}
@@ -193,15 +207,20 @@ Logging out doesn't revoke the key on the server.`,
 			if err != nil {
 				return err
 			}
-			name := a.profile
+			var name string
 			if len(args) == 1 {
 				name = args[0]
+			} else {
+				// The profile other commands would use: --profile, else
+				// CYALL_PROFILE, else .cyall.toml, else the current profile.
+				r, _, err := a.resolve(false)
+				if err != nil {
+					return err
+				}
+				name = r.Profile
 			}
 			if name == "" {
-				name = f.Current
-			}
-			if name == "" {
-				return usageErr("no current profile: name one, as in cyall logout <profile>")
+				return usageErr("no profile in use: name one, as in cyall logout <profile>")
 			}
 			if _, ok := f.Profiles[name]; !ok {
 				return usageErr(fmt.Sprintf("profile %q doesn't exist", name))
@@ -513,7 +532,27 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 						problem = &ExitError{Code: ExitAuth, Msg: "the key is for another project"}
 					}
 				case errors.As(err, &ae) && ae.Status == 404:
-					keyLine = "unknown (the server is too old for /v1/whoami)"
+					// A server from before /v1/whoami: check the key against
+					// the project, as login does.
+					if r.Project == "" {
+						keyLine = "unknown (the server is too old for /v1/whoami, and no project is set)"
+						problem = &ExitError{Code: ExitUsage, Msg: "no project set: use --project or CYALL_PROJECT, or cyall login"}
+						break
+					}
+					_, lerr := c.List(ctx, "", "", 1)
+					switch {
+					case lerr == nil, errors.As(lerr, &ae) && ae.Status == 403:
+						// A write-only key can't list, but it is valid for this project.
+						keyLine = fmt.Sprintf("works for project %s (the server is too old for /v1/whoami to say more)", r.Project)
+					case errors.As(lerr, &ae) && ae.Status == 404:
+						keyLine = fmt.Sprintf("this key doesn't belong to project %s", r.Project)
+						problem = &ExitError{Code: ExitAuth, Msg: keyLine, API: ae}
+					default:
+						keyLine = apiErr(lerr, "").Error()
+						if problem == nil {
+							problem = apiErr(lerr, "")
+						}
+					}
 				default:
 					keyLine = apiErr(err, "").Error()
 					if problem == nil {

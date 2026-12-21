@@ -552,3 +552,79 @@ func TestSplitCommandLine(t *testing.T) {
 		t.Fatalf("blank = %q", got)
 	}
 }
+
+func TestReviewRound2Fixes(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+
+	// --json: one document on stdout, even when the command fails after
+	// writing its result.
+	r := h.run("status", "--project", "other", "--json")
+	var v map[string]any
+	if r.code != ExitAuth || json.Unmarshal([]byte(r.out), &v) != nil || v["server"] == nil {
+		t.Fatalf("status --json: %d %q", r.code, r.out)
+	}
+	h.srv.Seed("my-app", "a", "text/plain", "x")
+	r = h.run("rm", "-y", "a", "missing", "--json")
+	if r.code != ExitNotFound || json.Unmarshal([]byte(r.out), &v) != nil || v["deleted"] == nil {
+		t.Fatalf("rm --json: %d %q", r.code, r.out)
+	}
+
+	// Entry keys with dot segments are refused before any request.
+	for _, k := range []string{"a/../b", "./b", "a/."} {
+		if r := h.run("rm", "-y", k); r.code != ExitUsage {
+			t.Fatalf("rm %s: %d %s", k, r.code, r.errOut)
+		}
+	}
+
+	// edit keeps the temp file name short for long keys.
+	long := strings.Repeat("k", 250)
+	h.editor = func(p string) error {
+		if len(filepath.Base(p)) > 100 {
+			t.Errorf("temp name %d bytes", len(filepath.Base(p)))
+		}
+		return os.WriteFile(p, []byte("new\n"), 0o600)
+	}
+	h.tty = true
+	if r := h.run("edit", long); r.code != 0 {
+		t.Fatalf("edit long key: %d %s", r.code, r.errOut)
+	}
+	h.tty = false
+
+	// logout with no argument logs out of the profile in use, not just the
+	// current one.
+	h.stdin = otherKey
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--no-switch"); r.code != 0 {
+		t.Fatalf("login other: %d %s", r.code, r.errOut)
+	}
+	t.Setenv("CYALL_PROFILE", "other")
+	if r := h.run("logout"); r.code != 0 || !strings.Contains(r.errOut, "profile other") {
+		t.Fatalf("logout: %d %s", r.code, r.errOut)
+	}
+	t.Setenv("CYALL_PROFILE", "")
+	if k, _ := config.GetKey("my-app"); k != rwKey {
+		t.Fatalf("my-app's key was removed")
+	}
+
+	// login --profile <existing> without --host reuses that profile's host.
+	h.stdin = otherKey
+	if r := h.run("login", "--key-stdin", "--profile", "other"); r.code != 0 || !strings.Contains(r.errOut, h.srv.URL) {
+		t.Fatalf("re-login: %d %s", r.code, r.errOut)
+	}
+	// So does CYALL_HOST.
+	t.Setenv("CYALL_HOST", h.srv.URL)
+	h.stdin = otherKey
+	if r := h.run("login", "--key-stdin", "--profile", "fresh"); r.code != 0 || !strings.Contains(r.errOut, h.srv.URL) {
+		t.Fatalf("login with CYALL_HOST: %d %s", r.code, r.errOut)
+	}
+	t.Setenv("CYALL_HOST", "")
+
+	// status on a server without /v1/whoami still checks the key.
+	h.srv.NoWhoami = true
+	if r := h.run("status", "-p", "my-app"); r.code != 0 || !strings.Contains(r.out, "works for project my-app") {
+		t.Fatalf("old server status: %d %q %s", r.code, r.out, r.errOut)
+	}
+	if r := h.run("status", "-p", "my-app", "--project", "other"); r.code != ExitAuth {
+		t.Fatalf("old server, wrong project: %d %q", r.code, r.out)
+	}
+}
