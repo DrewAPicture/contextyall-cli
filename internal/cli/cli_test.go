@@ -662,3 +662,28 @@ func TestReviewRound2Fixes(t *testing.T) {
 		t.Fatalf("old server, wrong project: %d %q", r.code, r.out)
 	}
 }
+
+func TestPutEmptyStdinAndTimeout(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	if r := h.run("put", "notes/keep", "--value", "hello\n"); r.code != 0 {
+		t.Fatal(r.errOut)
+	}
+	// Implicit stdin that's empty is refused; an explicit - stores it.
+	if r := h.run("put", "notes/keep"); r.code != ExitUsage || !strings.Contains(r.errOut, "stdin was empty") {
+		t.Fatalf("empty implicit stdin: %d %s", r.code, r.errOut)
+	}
+	if v, _, _ := h.srv.Value("my-app", "notes/keep"); v != "hello\n" {
+		t.Fatalf("empty stdin overwrote the entry: %q", v)
+	}
+	if r := h.run("put", "scratch/empty", "-"); r.code != 0 {
+		t.Fatalf("explicit empty stdin: %d %s", r.code, r.errOut)
+	}
+	// --timeout 0 means no limit; a negative one is a usage error.
+	if r := h.run("put", "scratch/t0", "--value", "x", "--timeout", "0"); r.code != 0 {
+		t.Fatalf("--timeout 0: %d %s", r.code, r.errOut)
+	}
+	if r := h.run("put", "scratch/t0", "--value", "x", "--timeout", "-1s"); r.code != ExitUsage {
+		t.Fatalf("--timeout -1s: %d %s", r.code, r.errOut)
+	}
+}

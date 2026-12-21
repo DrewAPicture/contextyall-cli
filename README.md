@@ -34,7 +34,7 @@ cyall rm notes/hello
 | Command | What it does |
 | --- | --- |
 | `cyall get <key>` | Print an entry. Exact bytes when piped; pretty JSON on a terminal. `--meta` for the metadata envelope, `-o` to write a file. |
-| `cyall put <key> [file]` | Create or replace an entry from a file, stdin or `--value`. Content type from `--type` or the file extension. `--create` only creates; `--if-match <etag>` only replaces that version. |
+| `cyall put <key> [file]` | Create or replace an entry from a file, stdin or `--value`. Content type from `--type` or the file extension. `--create` only creates; `--if-match <etag>` only replaces that version. Empty piped-in stdin is refused unless you pass `-`. |
 | `cyall edit <key>` | Edit in your editor. If someone saved first, nothing is overwritten: merge by hand, keep your copy, or overwrite. |
 | `cyall rm <key>...` | Delete entries. Asks first on a terminal; needs `-y` in scripts. |
 | `cyall ls [prefix]` | List entries, following every page. A table on a terminal, one key per line when piped. |
@@ -45,7 +45,7 @@ cyall rm notes/hello
 | `cyall completion bash \| zsh \| fish \| powershell` | Print a shell completion script. Entry keys complete too. |
 | `cyall version` | Print the version. |
 
-Global flags: `-p/--profile`, `--host`, `--project`, `--json`, `-q/--quiet`, `--no-color`, `-v/--verbose`, `--timeout`.
+Global flags: `-p/--profile`, `--host`, `--project`, `--json`, `-q/--quiet`, `--no-color`, `-v/--verbose`, `--timeout` (per request; `0` for no limit).
 
 ## Profiles and keys
 

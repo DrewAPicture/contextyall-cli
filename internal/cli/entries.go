@@ -92,6 +92,8 @@ func newPutCmd(a *App) *cobra.Command {
 		Long: `Store a body under a key, creating the entry or replacing it.
 
 The body comes from a file, from stdin (pass - or pipe it in), or from --value.
+Piped-in stdin that turns out empty is refused, so a forgotten file argument
+can't blank an entry; pass - or --value '' to store an empty body.
 The content type comes from --type, else the file's extension (.json, .md,
 .yaml, .html, .csv), else text/plain. Bodies must be UTF-8, and JSON bodies
 must parse; both are checked before sending.
@@ -145,6 +147,9 @@ code 5 if someone changed it since.`,
 				b, err := io.ReadAll(a.In)
 				if err != nil {
 					return err
+				}
+				if len(b) == 0 && len(args) < 2 {
+					return argsErr(cmd, "stdin was empty: give a file or --value, or pass - to store an empty body")
 				}
 				body, source = b, "stdin"
 			}
@@ -277,7 +282,7 @@ unless --max caps the count.`,
 		Example: `  cyall ls
   cyall ls prs/
   cyall ls notes/ --json
-  cyall ls scratch/ | xargs cyall rm -y`,
+  cyall ls scratch/ | tr '\n' '\0' | xargs -0 cyall rm -y`,
 		Args:              rangeArgs(0, 1, ""),
 		ValidArgsFunction: completeKeys(a),
 		RunE: func(cmd *cobra.Command, args []string) error {

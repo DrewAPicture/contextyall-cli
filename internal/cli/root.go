@@ -37,6 +37,9 @@ key). Keys are kept in your OS credential store, never in a file.`,
 			if a.noColor {
 				a.Color = false
 			}
+			if a.timeout < 0 {
+				return &ExitError{Code: ExitUsage, Msg: fmt.Sprintf("--timeout %s is negative; use 0 for no limit", a.timeout), Usage: cmd.UseLine()}
+			}
 			return nil
 		},
 	}
@@ -53,7 +56,7 @@ key). Keys are kept in your OS credential store, never in a file.`,
 	pf.BoolVarP(&a.quiet, "quiet", "q", false, "print nothing on stderr except errors")
 	pf.BoolVar(&a.noColor, "no-color", false, "turn off colour (also NO_COLOR)")
 	pf.BoolVarP(&a.verbose, "verbose", "v", false, "log each request and response to stderr (keys are never shown)")
-	pf.DurationVar(&a.timeout, "timeout", 30*time.Second, "give up on a request after this long")
+	pf.DurationVar(&a.timeout, "timeout", 30*time.Second, "give up on a request after this long (0 for no limit)")
 
 	root.AddGroup(
 		&cobra.Group{ID: groupEntries, Title: "Entries:"},

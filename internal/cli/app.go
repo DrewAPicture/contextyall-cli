@@ -100,7 +100,11 @@ func (a *App) prompt(label, def string) (string, error) {
 	return line, nil
 }
 
+// ctx bounds one request by --timeout. A timeout of 0 means no limit.
 func (a *App) ctx() (context.Context, context.CancelFunc) {
+	if a.timeout <= 0 {
+		return context.WithCancel(context.Background())
+	}
 	return context.WithTimeout(context.Background(), a.timeout)
 }
 
