@@ -308,7 +308,9 @@ func (c *Client) List(ctx context.Context, prefix, after string, limit int) (*Li
 }
 
 // ListAll follows pages until the end, or until max entries (max <= 0: no cap).
-func (c *Client) ListAll(ctx context.Context, prefix string, max int) ([]Meta, error) {
+// newCtx gives each page request its own context, so a per-request timeout
+// applies to each page rather than to the whole listing.
+func (c *Client) ListAll(newCtx func() (context.Context, context.CancelFunc), prefix string, max int) ([]Meta, error) {
 	var out []Meta
 	after := ""
 	for {
@@ -316,7 +318,9 @@ func (c *Client) ListAll(ctx context.Context, prefix string, max int) ([]Meta, e
 		if max > 0 && max-len(out) < limit {
 			limit = max - len(out)
 		}
+		ctx, cancel := newCtx()
 		p, err := c.List(ctx, prefix, after, limit)
+		cancel()
 		if err != nil {
 			return nil, err
 		}

@@ -72,7 +72,9 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 	default:
 		return apiErr(err, key)
 	}
+	typeChanged := false
 	if ctypeFlag != "" && !isNew && ctypeFlag != e.ContentType {
+		typeChanged = true
 		a.infof("Changing %s's content type from %s to %s.", key, e.ContentType, ctypeFlag)
 		e.ContentType = ctypeFlag
 	}
@@ -128,7 +130,7 @@ func (a *App) edit(c *api.Client, key, ctypeFlag string, force bool) error {
 			keepFile = true
 			return &ExitError{Code: ExitConflict, Msg: fmt.Sprintf("%s not saved; the merge is in %s", key, path)}
 		}
-		if bytes.Equal(body, original) && !isNew {
+		if bytes.Equal(body, original) && !isNew && !typeChanged {
 			a.infof("No changes; %s not saved.", key)
 			return nil
 		}

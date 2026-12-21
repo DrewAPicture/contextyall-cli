@@ -289,9 +289,7 @@ unless --max caps the count.`,
 			if err != nil {
 				return err
 			}
-			ctx, cancel := a.ctx()
-			defer cancel()
-			entries, err := c.ListAll(ctx, prefix, max)
+			entries, err := c.ListAll(a.ctx, prefix, max)
 			if err != nil {
 				return apiErr(err, "")
 			}
@@ -337,9 +335,7 @@ func completeKeys(a *App) func(*cobra.Command, []string, string) ([]string, cobr
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		ctx, cancel := a.ctx()
-		defer cancel()
-		entries, err := c.ListAll(ctx, toComplete, 200)
+		entries, err := c.ListAll(a.ctx, toComplete, 200)
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}

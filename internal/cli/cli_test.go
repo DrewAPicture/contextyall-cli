@@ -501,6 +501,17 @@ func TestEdit(t *testing.T) {
 		t.Fatalf("copy after prompt EOF: %q %v", b, err)
 	}
 	os.RemoveAll(filepath.Dir(copyPath))
+
+	// --type on an existing entry saves the new type even with the body unchanged.
+	h.srv.BeforePut = nil
+	_, before, _ := h.srv.Value("my-app", "roadmap")
+	h.editor = func(string) error { return nil }
+	if r := h.run("edit", "roadmap", "--type", "text/plain"); r.code != 0 || strings.Contains(r.errOut, "No changes") {
+		t.Fatalf("type-only edit: %d %s", r.code, r.errOut)
+	}
+	if _, after, _ := h.srv.Value("my-app", "roadmap"); after != before+1 {
+		t.Fatalf("type-only edit not saved: v%d → v%d", before, after)
+	}
 }
 
 func TestReviewFixes(t *testing.T) {
