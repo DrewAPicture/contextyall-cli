@@ -1,0 +1,6 @@
+/cyall
+/cyall.exe
+/dist/
+*.test
+*.out
+.env

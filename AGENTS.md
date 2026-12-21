@@ -1,0 +1,27 @@
+# AGENTS.md
+
+Agent-facing context for `contextyall-cli`: `cyall`, the command-line client for the ContextY'all `/v1` API, written in Go.
+
+## Layout
+
+- `cmd/cyall/`: the entry point. Release builds set `main.version`, `main.commit` and `main.date` with `-ldflags`.
+- `internal/api/`: the HTTP client for `/v1`. One method per endpoint, plus `ListAll`, which follows `next` pages.
+- `internal/config/`: profiles (`config.toml`), the per-repository `.cyall.toml`, keys in the OS credential store, and `Resolve`, which decides which host, project and key a command uses.
+- `internal/cli/`: the commands (cobra). `App` holds every outside dependency (stdio, TTY flags, HTTP client, editor), so tests run commands in-process.
+- `internal/fakeserver/`: an in-memory stand-in for the API that tests run against. Keep its status codes, error codes, ETags and pagination in step with the server.
+
+## Commands
+
+- `go test ./...` runs everything. Tests use `keyring.MockInit()` and `CYALL_CONFIG_DIR`, so they never touch the real credential store or config.
+- `go vet ./...` and `gofmt -l .` (must print nothing) run in CI on Linux, macOS and Windows.
+- `go build -o cyall ./cmd/cyall` builds a local binary.
+
+## Rules
+
+- **This repo is public.** Keep it generic: no keys, account details or notes about anyone's hosting setup, in code, docs, commits, PRs or issues. `https://contextyall.dev` as the default server is fine.
+- **Help is part of the product.** Every command and subcommand needs a `Short`, a `Long` when there's more to say, and an `Example`; a test fails otherwise. `cyall help <cmd>`, `cyall <cmd> -h` and `cyall <group> help <sub>` must all work.
+- **Exit codes and `--json` output are an interface.** Scripts and agents depend on them (see `internal/cli/exit.go` and the README). Changing one is a breaking change.
+- **Never print a full API key**, in output, errors or `--verbose` logs. Show `config.KeyPrefix` instead. Keys go only in the OS credential store or `CYALL_KEY`; there is no plain-text fallback, by design.
+- **No prompts without a terminal.** When stdin or stdout isn't a TTY, a command that would ask must fail with a message naming the flag that answers it.
+- Pin third-party GitHub Actions by full commit SHA with the version in a comment.
+- Never rebase or force-push. Update a branch from `main` with `git merge --no-ff origin/main`.
