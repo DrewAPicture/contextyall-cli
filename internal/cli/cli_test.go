@@ -788,3 +788,54 @@ func TestLoginTimeoutExcludesPrompt(t *testing.T) {
 		t.Fatalf("slow project key answer: %d %s", r.code, r.errOut)
 	}
 }
+
+func TestLoginDoesNotReplaceProfileForAnotherHost(t *testing.T) {
+	h := newHarness(t)
+	f, _ := config.Load()
+	f.Profiles["my-app"] = config.Profile{Host: "https://contextyall.example", Project: "my-app"}
+	f.Current = "my-app"
+	if err := f.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetKey("my-app", roKey); err != nil {
+		t.Fatal(err)
+	}
+	h.stdin = rwKey
+	r := h.run("login", "--key-stdin", "--host", h.srv.URL)
+	if r.code != ExitUsage || !strings.Contains(r.errOut, "--profile") {
+		t.Fatalf("login over another host's profile: %d %s", r.code, r.errOut)
+	}
+	if k, _ := config.GetKey("my-app"); k != roKey {
+		t.Fatal("the other host's key was replaced")
+	}
+	if f, _ := config.Load(); f.Profiles["my-app"].Host != "https://contextyall.example" {
+		t.Fatal("the profile's host was replaced")
+	}
+	// Naming the profile replaces it on purpose.
+	h.login(rwKey, "--profile", "my-app")
+	if k, _ := config.GetKey("my-app"); k != rwKey {
+		t.Fatal("--profile didn't replace the key")
+	}
+	// Logging in again to the same host updates the profile.
+	h.login(rwKey)
+	// A name differing only in case is refused.
+	h.stdin = rwKey
+	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--profile", "My-App"); r.code != ExitUsage {
+		t.Fatalf("case twin: %d %s", r.code, r.errOut)
+	}
+}
+
+func TestProfileRenameCaseOnly(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	h.login(otherKey, "--no-switch")
+	if r := h.run("profile", "rename", "my-app", "My-App"); r.code != 0 {
+		t.Fatal(r.errOut)
+	}
+	if k, _ := config.GetKey("My-App"); k != rwKey {
+		t.Fatal("case-only rename lost the key")
+	}
+	if r := h.run("profile", "rename", "other", "MY-APP"); r.code != ExitUsage {
+		t.Fatalf("rename onto a case twin: %d %s", r.code, r.errOut)
+	}
+}

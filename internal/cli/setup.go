@@ -168,6 +168,16 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			if !config.ValidProfileName(name) {
 				return usageErr(fmt.Sprintf("invalid profile name %q", name))
 			}
+			// A profile named after the project may already hold the key for
+			// another server. Only replace it when it was named on purpose.
+			if p, ok := f.Profiles[name]; ok && a.profile == "" && p.Host != host {
+				return usageErr(fmt.Sprintf("profile %s already exists for %s: pass --profile <name> to save this key for %s under another name, or --profile %s to replace it", name, p.Host, host, name))
+			}
+			// Credential stores on Windows ignore letter case, so a name that
+			// differs from another profile's only by case would share its key.
+			if other := caseTwin(f, name); other != "" {
+				return usageErr(fmt.Sprintf("profile %s already exists: profile names that differ only in letter case aren't allowed", other))
+			}
 			oldKey, _ := config.GetKey(name)
 			if err := config.SetKey(name, key); err != nil {
 				return &ExitError{Code: ExitFailure, Msg: fmt.Sprintf("couldn't save the key: %v. Nothing was saved. On machines without a credential store, set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead", err)}
@@ -421,6 +431,9 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 			if _, taken := f.Profiles[nu]; taken {
 				return usageErr(fmt.Sprintf("profile %q already exists", nu))
 			}
+			if other := caseTwin(f, nu); other != "" && other != old {
+				return usageErr(fmt.Sprintf("profile %s already exists: profile names that differ only in letter case aren't allowed", other))
+			}
 			if !config.ValidProfileName(nu) {
 				return usageErr(fmt.Sprintf("invalid profile name %q", nu))
 			}
@@ -446,6 +459,15 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 			}
 			if key != "" {
 				_ = config.DeleteKey(old)
+				// On Windows a case-only rename names the same credential, so
+				// deleting the old name deleted the new one too: save it again.
+				if strings.EqualFold(old, nu) {
+					if k, _ := config.GetKey(nu); k == "" {
+						if err := config.SetKey(nu, key); err != nil {
+							return err
+						}
+					}
+				}
 			}
 			a.infof("Renamed profile %s to %s.", old, nu)
 			return nil
@@ -600,4 +622,15 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 			return problem
 		},
 	}
+}
+
+// caseTwin returns an existing profile whose name differs from name only in
+// letter case, or "".
+func caseTwin(f *config.File, name string) string {
+	for n := range f.Profiles {
+		if n != name && strings.EqualFold(n, name) {
+			return n
+		}
+	}
+	return ""
 }
