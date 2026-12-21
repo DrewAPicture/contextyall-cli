@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -140,14 +142,17 @@ func (f *File) Names() []string {
 	return out
 }
 
-// FindRepoFile walks up from dir looking for .cyall.toml, stopping after the
-// user's home folder (or the filesystem root). Returns nil when none is found.
+// FindRepoFile looks for .cyall.toml in dir and its parents, up to and
+// including the top of the enclosing repository (the nearest folder holding
+// .git) or the home folder, whichever comes first. Outside both, only dir
+// itself is checked, so a .cyall.toml in a shared folder such as /tmp can't
+// steer commands run below it. Returns nil when there is none.
 func FindRepoFile(dir string) (*RepoFile, error) {
-	home, _ := os.UserHomeDir()
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
+	stop := searchBoundary(dir)
 	for {
 		p := filepath.Join(dir, RepoFileName)
 		data, err := os.ReadFile(p)
@@ -155,15 +160,35 @@ func FindRepoFile(dir string) (*RepoFile, error) {
 			return parseRepoFile(p, data)
 		}
 		// A .cyall.toml we can't read, or a folder by that name, in some
-		// ancestor (a shared folder, say) shouldn't break every command.
+		// ancestor shouldn't break every command.
 		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) && !isDirErr(p) {
 			return nil, err
 		}
 		parent := filepath.Dir(dir)
-		if parent == dir || (home != "" && samePath(dir, home)) {
+		if parent == dir || samePath(dir, stop) {
 			return nil, nil
 		}
 		dir = parent
+	}
+}
+
+// searchBoundary is the highest folder FindRepoFile may look in: the
+// nearest ancestor of dir (or dir) that holds .git, else the home folder
+// when dir is inside it, else dir itself.
+func searchBoundary(dir string) string {
+	home, _ := os.UserHomeDir()
+	for d := dir; ; {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		if home != "" && samePath(d, home) {
+			return d
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return dir
+		}
+		d = parent
 	}
 }
 
@@ -198,7 +223,9 @@ func samePath(a, b string) bool {
 }
 
 // NormalizeHost trims a host to scheme://host[:port][/path] with no trailing
-// slash, adding https:// when no scheme is given.
+// slash, adding https:// when no scheme is given. Plain http:// is allowed
+// only for this machine (localhost, *.localhost, 127.0.0.0/8, ::1), since
+// every request carries an API key.
 func NormalizeHost(h string) (string, error) {
 	h = strings.TrimSpace(h)
 	if h == "" {
@@ -210,7 +237,24 @@ func NormalizeHost(h string) (string, error) {
 	if !strings.HasPrefix(h, "https://") && !strings.HasPrefix(h, "http://") {
 		return "", fmt.Errorf("host %q must use http or https", h)
 	}
+	u, err := url.Parse(h)
+	if err != nil || u.Hostname() == "" {
+		return "", fmt.Errorf("host %q isn't a valid URL", h)
+	}
+	if u.Scheme == "http" && !IsLoopback(u.Hostname()) {
+		return "", fmt.Errorf("host %q uses plain http, which would send your API key unencrypted; use https (http is allowed only for localhost)", h)
+	}
 	return strings.TrimRight(h, "/"), nil
+}
+
+// IsLoopback reports whether a host name or IP address is this machine.
+func IsLoopback(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func isDirErr(p string) bool {

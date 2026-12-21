@@ -33,7 +33,7 @@ cyall rm notes/hello
 
 | Command | What it does |
 | --- | --- |
-| `cyall get <key>` | Print an entry. Exact bytes when piped; pretty JSON on a terminal. `--meta` for the metadata envelope, `-o` to write a file. |
+| `cyall get <key>` | Print an entry. Exact bytes when piped; on a terminal, pretty JSON and escape sequences shown as `^[` (`--raw` turns that off). `--meta` for the metadata envelope, `-o` to write a file. |
 | `cyall put <key> [file]` | Create or replace an entry from a file, stdin or `--value`. Content type from `--type` or the file extension. `--create` only creates; `--if-match <etag>` only replaces that version. Empty piped-in stdin is refused unless you pass `-`. |
 | `cyall edit <key>` | Edit in your editor. If someone saved first, nothing is overwritten: merge by hand, keep your copy, or overwrite. |
 | `cyall rm <key>...` | Delete entries. Asks first on a terminal; needs `-y` in scripts. |
@@ -54,12 +54,14 @@ A profile is a named server, project and API key. `cyall login` asks the server 
 - The profile's server and project go in `config.toml`, in `$XDG_CONFIG_HOME/cyall/` if set, else `~/Library/Application Support/cyall/` (macOS), `%AppData%\cyall\` (Windows) or `~/.config/cyall/` (Linux).
 - The key goes in the OS credential store: macOS Keychain, Windows Credential Manager, or the Secret Service (GNOME Keyring, KWallet) on Linux. It is never written to a file and never printed in full: `cyall` shows only the key's public id (`cyall_<id>_…`), the same id the server's admin API lists, or the first 12 characters of an older key that has no id.
 - On machines without a credential store (containers, CI runners), skip `login` and set `CYALL_HOST`, `CYALL_PROJECT` and `CYALL_KEY`.
+- A profile's saved key is only ever sent to that profile's own server. If `--host` or `CYALL_HOST` points somewhere else, set `CYALL_KEY` for that server.
+- Servers must use `https://`. Plain `http://` is allowed only for this machine (`localhost`, `*.localhost`, `127.0.0.1`, `::1`), since every request carries a key.
 
 Each setting comes from the first of these that has it:
 
 1. Flags: `--profile`, `--host`, `--project`.
 2. Environment: `CYALL_PROFILE`, `CYALL_HOST`, `CYALL_PROJECT`, `CYALL_KEY`.
-3. The nearest `.cyall.toml` above the current folder (profile or project only).
+3. The nearest `.cyall.toml` in the current folder or above it, up to the top of the repository (profile or project only).
 4. The profile's settings and its saved key.
 5. The current profile.
 
@@ -72,6 +74,8 @@ profile = "my-app"
 ```
 
 It may only set `profile` or `project`. It can't hold a key or a server, so a cloned repository can never point `cyall` somewhere you didn't choose.
+
+`cyall` looks in the current folder and its parents, but no higher than the top of the repository (the nearest folder with `.git`) or your home folder. Outside both, only the current folder counts, so a `.cyall.toml` left in a shared folder such as `/tmp` can't change which profile commands below it use.
 
 ## Scripts and agents
 

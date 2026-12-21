@@ -55,7 +55,7 @@ config.toml. The new profile becomes the current one unless --no-switch.
 On a machine with no credential store, such as a container or CI runner,
 login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 		Example: `  cyall login
-  cyall login --profile wr4pped-local --host http://localhost:3000
+  cyall login --profile local --host http://localhost:3000
   printf %s "$KEY" | cyall login --key-stdin --host https://contextyall.dev`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -228,7 +228,7 @@ remove the profile too, use cyall profile rm.
 
 Logging out doesn't revoke the key on the server.`,
 		Example: `  cyall logout
-  cyall logout wr4pped-local`,
+  cyall logout local`,
 		Args:              rangeArgs(0, 1, ""),
 		ValidArgsFunction: completeProfiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -279,9 +279,13 @@ func newProfileCmd(a *App) *cobra.Command {
 		Long: `A profile is a named server, project and API key. cyall login creates them.
 
 Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
-.cyall.toml above the current folder, else the current profile.`,
+.cyall.toml (in the current folder or above it, up to the top of the
+repository), else the current profile.
+
+A profile's saved key is only sent to the profile's own server: with --host
+or CYALL_HOST pointing elsewhere, set CYALL_KEY too.`,
 		Example: `  cyall profile ls
-  cyall profile use wr4pped-local
+  cyall profile use local
   cyall profile show`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
@@ -327,7 +331,7 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 	show := &cobra.Command{
 		Use:               "show [profile]",
 		Short:             "Show the settings a command would use, and where each comes from",
-		Example:           "  cyall profile show\n  cyall profile show wr4pped-local",
+		Example:           "  cyall profile show\n  cyall profile show local",
 		Args:              rangeArgs(0, 1, ""),
 		ValidArgsFunction: completeProfiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -346,7 +350,7 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 		Use:               "use <profile>",
 		Aliases:           []string{"switch"},
 		Short:             "Make a profile the current one",
-		Example:           "  cyall profile use wr4pped-local",
+		Example:           "  cyall profile use local",
 		Args:              rangeArgs(1, 1, "profile name"),
 		ValidArgsFunction: completeProfiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -371,7 +375,7 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 		Use:               "rm <profile>",
 		Aliases:           []string{"remove"},
 		Short:             "Remove a profile and its saved key",
-		Example:           "  cyall profile rm wr4pped-local\n  cyall profile rm -y old",
+		Example:           "  cyall profile rm local\n  cyall profile rm -y old",
 		Long:              "Remove a profile and its key from this machine. This doesn't revoke the key on the server.",
 		Args:              rangeArgs(1, 1, "profile name"),
 		ValidArgsFunction: completeProfiles,
@@ -415,7 +419,7 @@ Which profile a command uses: --profile, else CYALL_PROFILE, else the nearest
 	rename := &cobra.Command{
 		Use:               "rename <old> <new>",
 		Short:             "Rename a profile",
-		Example:           "  cyall profile rename wr4pped wr4pped-live",
+		Example:           "  cyall profile rename my-app my-app-live",
 		Args:              rangeArgs(2, 2, "old and new profile names"),
 		ValidArgsFunction: completeProfiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -490,6 +494,9 @@ func printResolved(a *App, r *config.Resolved) error {
 			"project": r.Project, "projectFrom": r.ProjectFrom,
 			"keyPrefix": keyShown, "keyFrom": r.KeyFrom,
 		}
+		if r.KeyNote != "" {
+			out["keyNote"] = r.KeyNote
+		}
 		if r.RepoFile != nil {
 			out["repoFile"] = r.RepoFile.Path
 		}
@@ -509,7 +516,13 @@ func printResolved(a *App, r *config.Resolved) error {
 	row("Host", r.Host, r.HostFrom)
 	row("Project", r.Project, r.ProjectFrom)
 	row("Key", keyShown, r.KeyFrom)
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if r.KeyNote != "" {
+		fmt.Fprintf(a.Out, "\nNo key: %s.\n", r.KeyNote)
+	}
+	return nil
 }
 
 func newStatusCmd(a *App) *cobra.Command {
@@ -520,7 +533,7 @@ func newStatusCmd(a *App) *cobra.Command {
 setting comes from. Then check the server's health and ask it about the key.
 Exits 0 only if the server is healthy and the key works for the project.`,
 		Example: `  cyall status
-  cyall status -p wr4pped-local
+  cyall status -p local
   cyall status --json`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -556,6 +569,9 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 			}
 			keyLine := ""
 			switch {
+			case r.Key == "" && r.KeyNote != "":
+				keyLine = "no key: " + r.KeyNote
+				problem = &ExitError{Code: ExitAuth, Msg: "no API key"}
 			case r.Key == "":
 				keyLine = "no key: run cyall login, or set CYALL_KEY"
 				problem = &ExitError{Code: ExitAuth, Msg: "no API key"}

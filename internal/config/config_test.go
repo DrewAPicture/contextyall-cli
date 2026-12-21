@@ -3,7 +3,10 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestValidKey(t *testing.T) {
@@ -93,5 +96,80 @@ func TestRepoFileDirectoryIsIgnored(t *testing.T) {
 	os.Mkdir(sub, 0o755)
 	if rf, err := FindRepoFile(sub); err != nil || rf != nil {
 		t.Fatalf("got %v, %v", rf, err)
+	}
+}
+
+func TestNormalizeHostPlainHTTPOnlyForLoopback(t *testing.T) {
+	for _, h := range []string{"http://localhost:3000", "http://127.0.0.1:8080", "http://127.9.9.9", "http://[::1]:3000", "http://app.localhost", "http://LOCALHOST."} {
+		if _, err := NormalizeHost(h); err != nil {
+			t.Errorf("%s refused: %v", h, err)
+		}
+	}
+	for _, h := range []string{"http://contextyall.example", "http://10.0.0.5:3000", "http://localhost.example.com", "http://192.168.1.2"} {
+		if _, err := NormalizeHost(h); err == nil || !strings.Contains(err.Error(), "https") {
+			t.Errorf("%s accepted: %v", h, err)
+		}
+	}
+}
+
+func TestRepoFileSearchStopsAtRepoRoot(t *testing.T) {
+	top := t.TempDir()
+	os.WriteFile(filepath.Join(top, RepoFileName), []byte("profile = \"planted\"\n"), 0o644)
+	deep := filepath.Join(top, "repo", "sub")
+	os.MkdirAll(deep, 0o755)
+
+	// Not in a repository (nor under home): only the folder itself counts.
+	if rf, err := FindRepoFile(deep); err != nil || rf != nil {
+		t.Fatalf("outside a repo: %+v %v", rf, err)
+	}
+	// In a repository: the search stops at its top.
+	os.Mkdir(filepath.Join(top, "repo", ".git"), 0o755)
+	if rf, err := FindRepoFile(deep); err != nil || rf != nil {
+		t.Fatalf("above the repo root: %+v %v", rf, err)
+	}
+	os.WriteFile(filepath.Join(top, "repo", RepoFileName), []byte("profile = \"mine\"\n"), 0o644)
+	if rf, err := FindRepoFile(deep); err != nil || rf == nil || rf.Profile != "mine" {
+		t.Fatalf("at the repo root: %+v %v", rf, err)
+	}
+	// A worktree's or submodule's .git is a file; that counts too.
+	os.Remove(filepath.Join(top, "repo", RepoFileName))
+	os.WriteFile(filepath.Join(top, "repo", "sub", ".git"), []byte("gitdir: x\n"), 0o644)
+	if rf, err := FindRepoFile(deep); err != nil || rf != nil {
+		t.Fatalf(".git file: %+v %v", rf, err)
+	}
+}
+
+func TestSavedKeyOnlyGoesToItsOwnHost(t *testing.T) {
+	keyring.MockInit()
+	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
+	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {
+		t.Setenv(v, "")
+	}
+	const key = "cyall_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if err := SetKey("a", key); err != nil {
+		t.Fatal(err)
+	}
+	f := &File{Current: "a", Profiles: map[string]Profile{"a": {Host: "https://a.example", Project: "p"}}}
+	dir := t.TempDir()
+
+	r, err := Resolve(f, Overrides{}, dir, true)
+	if err != nil || r.Key != key {
+		t.Fatalf("own host: %+v %v", r, err)
+	}
+	r, err = Resolve(f, Overrides{Host: "a.example/"}, dir, true)
+	if err != nil || r.Key != key {
+		t.Fatalf("own host by --host: %+v %v", r, err)
+	}
+	r, err = Resolve(f, Overrides{Host: "https://evil.example"}, dir, true)
+	if err != nil || r.Key != "" || !strings.Contains(r.KeyNote, "CYALL_KEY") {
+		t.Fatalf("--host elsewhere: %+v %v", r, err)
+	}
+	t.Setenv("CYALL_HOST", "https://evil.example")
+	if r, _ = Resolve(f, Overrides{}, dir, true); r.Key != "" {
+		t.Fatalf("CYALL_HOST elsewhere: %+v", r)
+	}
+	t.Setenv("CYALL_KEY", key)
+	if r, _ = Resolve(f, Overrides{}, dir, true); r.Key != key || r.KeyFrom != "CYALL_KEY" {
+		t.Fatalf("CYALL_KEY: %+v", r)
 	}
 }

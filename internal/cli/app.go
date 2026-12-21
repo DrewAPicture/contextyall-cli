@@ -76,7 +76,7 @@ func (a *App) Interactive() bool { return a.StdinTTY && a.StdoutTTY }
 
 func (a *App) infof(format string, args ...any) {
 	if !a.quiet {
-		fmt.Fprintf(a.Err, format+"\n", args...)
+		fmt.Fprintln(a.Err, safeString(fmt.Sprintf(format, args...)))
 	}
 }
 
@@ -139,6 +139,8 @@ func (a *App) client() (*api.Client, *config.Resolved, error) {
 		return nil, nil, usageErr("no host set: use --host or CYALL_HOST, or cyall login")
 	case r.Project == "":
 		return nil, nil, usageErr("no project set: use --project or CYALL_PROJECT, or cyall login")
+	case r.Key == "" && r.KeyNote != "":
+		return nil, nil, &ExitError{Code: ExitAuth, Msg: "no API key: " + r.KeyNote}
 	case r.Key == "":
 		who := "this profile"
 		if r.Profile != "" {

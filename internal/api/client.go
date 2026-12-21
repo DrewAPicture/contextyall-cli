@@ -17,7 +17,7 @@ import (
 // Client calls one ContextY'all server with one API key.
 type Client struct {
 	Host      string // e.g. https://contextyall.dev, no trailing slash
-	Project   string // project key, e.g. wr4pped; not needed for Whoami or Health
+	Project   string // project key, e.g. my-app; not needed for Whoami or Health
 	Key       string // raw API key (cyall_...)
 	UserAgent string
 	HTTP      *http.Client

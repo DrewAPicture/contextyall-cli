@@ -95,7 +95,10 @@ type Resolved struct {
 	Host, HostFrom       string
 	Project, ProjectFrom string
 	Key, KeyFrom         string
-	RepoFile             *RepoFile
+	// KeyNote, when set, says why no saved key was used (the host isn't
+	// the profile's own, say), for "no API key" errors.
+	KeyNote  string
+	RepoFile *RepoFile
 }
 
 // Resolve picks the profile, host, project and key for a command. Each comes
@@ -176,6 +179,10 @@ func Resolve(f *File, o Overrides, cwd string, needKey bool) (*Resolved, error) 
 
 	if k := strings.TrimSpace(os.Getenv("CYALL_KEY")); k != "" {
 		r.Key, r.KeyFrom = k, "CYALL_KEY"
+	} else if r.Profile != "" && needKey && r.HostFrom != profSrc && !sameHost(r.Host, prof.Host) {
+		// A profile's saved key goes only to the profile's own server, so
+		// --host or CYALL_HOST pointed elsewhere can't collect it.
+		r.KeyNote = fmt.Sprintf("profile %s's saved key is only sent to %s, not to %s (from %s); set CYALL_KEY to use another key there", r.Profile, prof.Host, r.Host, r.HostFrom)
 	} else if r.Profile != "" && needKey {
 		k, err := GetKey(r.Profile)
 		if err != nil {
@@ -186,4 +193,18 @@ func Resolve(f *File, o Overrides, cwd string, needKey bool) (*Resolved, error) 
 		}
 	}
 	return r, nil
+}
+
+// sameHost compares two hosts after normalizing them. A host that doesn't
+// normalize matches nothing.
+func sameHost(a, b string) bool {
+	na, err := NormalizeHost(a)
+	if err != nil {
+		return false
+	}
+	nb, err := NormalizeHost(b)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(na, nb)
 }

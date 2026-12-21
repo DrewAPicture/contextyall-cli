@@ -15,7 +15,7 @@ import (
 )
 
 func newGetCmd(a *App) *cobra.Command {
-	var meta bool
+	var meta, raw bool
 	var outFile string
 	cmd := &cobra.Command{
 		Use:   "get <key>",
@@ -23,13 +23,16 @@ func newGetCmd(a *App) *cobra.Command {
 		Long: `Print an entry's body.
 
 Piped or written with -o, the body is the exact stored bytes. On a terminal,
-JSON is pretty-printed and a final newline is added if the body lacks one.
---meta (or --json) prints a JSON envelope with the version, ETag, content type
+JSON is pretty-printed, a final newline is added if the body lacks one, and
+control characters that could take over the terminal (escape sequences) are
+shown as ^[ and the like instead. --raw prints the exact bytes on a terminal
+too. --meta (or --json) prints a JSON envelope with the version, ETag, content type
 and timestamps instead.`,
 		Example: `  cyall get prs/42
   cyall get prs/42 --meta
   cyall get roadmap -o roadmap.md
-  cyall get config | jq .owner`,
+  cyall get config | jq .owner
+  cyall get banner --raw`,
 		Args:              rangeArgs(1, 1, "entry key"),
 		ValidArgsFunction: completeKeys(a),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -48,11 +51,14 @@ and timestamps instead.`,
 				return apiErr(err, key)
 			}
 			if meta || a.jsonOut {
-				raw := []byte(e.Raw)
+				doc := []byte(e.Raw)
 				if a.StdoutTTY && outFile == "" {
-					raw = prettyJSON(raw)
+					doc = prettyJSON(doc)
+					if !raw {
+						doc = safeText(doc)
+					}
 				}
-				return writeOut(a, outFile, append(bytes.TrimRight(raw, "\n"), '\n'))
+				return writeOut(a, outFile, append(bytes.TrimRight(doc, "\n"), '\n'))
 			}
 			if outFile != "" {
 				return writeOut(a, outFile, e.Body)
@@ -61,6 +67,9 @@ and timestamps instead.`,
 			if a.StdoutTTY {
 				if isJSON(e.ContentType) {
 					body = prettyJSON(body)
+				}
+				if !raw {
+					body = safeText(body)
 				}
 				if len(body) > 0 && body[len(body)-1] != '\n' {
 					body = append(body, '\n')
@@ -71,6 +80,7 @@ and timestamps instead.`,
 		},
 	}
 	cmd.Flags().BoolVar(&meta, "meta", false, "print the metadata envelope as JSON")
+	cmd.Flags().BoolVar(&raw, "raw", false, "on a terminal, print the exact bytes, control characters included")
 	cmd.Flags().StringVarP(&outFile, "output", "o", "", "write to this file instead of stdout")
 	return cmd
 }
@@ -321,7 +331,7 @@ unless --max caps the count.`,
 				if e.Size != nil {
 					size = humanSize(*e.Size)
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\tv%d\t%s\n", e.Key, e.ContentType, size, e.Version, ago(e.UpdatedAt))
+				fmt.Fprintf(tw, "%s\t%s\t%s\tv%d\t%s\n", safeLine(e.Key), safeLine(e.ContentType), size, e.Version, ago(e.UpdatedAt))
 			}
 			return tw.Flush()
 		},

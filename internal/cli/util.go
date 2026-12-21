@@ -133,3 +133,59 @@ func prettyJSON(b []byte) []byte {
 	}
 	return out.Bytes()
 }
+
+// safeText makes server-supplied text safe to print to a terminal, so an
+// entry can't move the cursor, rewrite the screen or set the window title.
+// Newlines, tabs and CRLF line endings pass through. Other C0 controls (ESC
+// and a lone CR included) and DEL
+// are shown in caret notation (^[, ^?); C1 controls as <U+009B>. Invalid
+// UTF-8 is left for the terminal to show as replacement characters.
+func safeText(b []byte) []byte {
+	clean := true
+	for i := 0; i < len(b); {
+		r, n := utf8.DecodeRune(b[i:])
+		if isUnsafeRune(b, i, r, n) {
+			clean = false
+			break
+		}
+		i += n
+	}
+	if clean {
+		return b
+	}
+	out := make([]byte, 0, len(b)+16)
+	for i := 0; i < len(b); {
+		r, n := utf8.DecodeRune(b[i:])
+		switch {
+		case !isUnsafeRune(b, i, r, n):
+			out = append(out, b[i:i+n]...)
+		case r == 0x7f:
+			out = append(out, '^', '?')
+		case r < 0x20:
+			out = append(out, '^', byte(r)+'@')
+		default:
+			out = fmt.Appendf(out, "<U+%04X>", r)
+		}
+		i += n
+	}
+	return out
+}
+
+func isUnsafeRune(b []byte, i int, r rune, n int) bool {
+	if r == utf8.RuneError && n == 1 {
+		return false
+	}
+	if r == '\r' && i+1 < len(b) && b[i+1] == '\n' {
+		return false
+	}
+	return (r < 0x20 && r != '\n' && r != '\t') || (r >= 0x7f && r <= 0x9f)
+}
+
+// safeString is safeText for strings.
+func safeString(s string) string { return string(safeText([]byte(s))) }
+
+var lineBreaks = strings.NewReplacer("\n", "^J", "\r", "^M", "\t", "^I")
+
+// safeLine is safeString for a value shown on one line, such as a table
+// cell: line breaks and tabs are shown in caret notation too.
+func safeLine(s string) string { return lineBreaks.Replace(safeString(s)) }

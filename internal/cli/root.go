@@ -135,9 +135,11 @@ func Execute(a *App, args []string) int {
 		}
 		ee = &ExitError{Code: code, Msg: err.Error(), Usage: usage}
 	}
-	fmt.Fprintf(a.Err, "cyall: %s", strings.TrimRight(ee.Msg, "\n"))
+	// Messages can carry server text and entry keys: keep escape sequences
+	// out of the terminal.
+	fmt.Fprintf(a.Err, "cyall: %s", safeString(strings.TrimRight(ee.Msg, "\n")))
 	if ee.API != nil && ee.API.Code != "" {
-		fmt.Fprintf(a.Err, " [%s]", ee.API.Code)
+		fmt.Fprintf(a.Err, " [%s]", safeString(ee.API.Code))
 	}
 	fmt.Fprintln(a.Err)
 	if ee.Usage != "" {

@@ -363,6 +363,7 @@ func TestEnvOnlyAndRepoFile(t *testing.T) {
 	h.login(rwKey) // current is now my-app
 	repo := filepath.Join(h.cwd, "repo", "sub")
 	os.MkdirAll(repo, 0o755)
+	os.Mkdir(filepath.Join(h.cwd, "repo", ".git"), 0o755)
 	os.WriteFile(filepath.Join(h.cwd, "repo", ".cyall.toml"), []byte("profile = \"other\"\n"), 0o644)
 	h.cwd = repo
 	if r := h.run("get", "ci/run"); r.out != "ok" {
@@ -839,3 +840,71 @@ func TestProfileRenameCaseOnly(t *testing.T) {
 		t.Fatalf("rename onto a case twin: %d %s", r.code, r.errOut)
 	}
 }
+
+func TestSafeText(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain\ttext\nline\r\n": "plain\ttext\nline\r\n",
+		"\x1b]0;title\x07hi":    "^[]0;title^Ghi",
+		"over\rwrite":           "over^Mwrite",
+		"del\x7f c1\u009b31m":   "del^? c1<U+009B>31m",
+		"émoji ✓ \xff bad utf8": "émoji ✓ \xff bad utf8",
+	} {
+		if got := string(safeText([]byte(in))); got != want {
+			t.Errorf("safeText(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := safeLine("a\nb\tc\r\nd"); got != "a^Jb^Ic^M^Jd" {
+		t.Errorf("safeLine = %q", got)
+	}
+}
+
+func TestGetStripsEscapesOnTerminal(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	body := "\x1b[2J\x1b]0;pwned\x07hello"
+	h.stdin = body
+	if r := h.run("put", "banner", "-"); r.code != 0 {
+		t.Fatal(r.errOut)
+	}
+	if r := h.run("get", "banner"); r.out != body {
+		t.Fatalf("piped get changed the bytes: %q", r.out)
+	}
+	h.tty = true
+	if r := h.run("get", "banner"); r.out != "^[[2J^[]0;pwned^Ghello\n" {
+		t.Fatalf("tty get = %q", r.out)
+	}
+	if r := h.run("get", "banner", "--raw"); r.out != body+"\n" {
+		t.Fatalf("tty get --raw = %q", r.out)
+	}
+}
+
+func TestSavedKeyNotSentToAnotherHost(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	called := false
+	h.http = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		called = true
+		return nil, errors.New("must not be called")
+	})}
+	r := h.run("get", "a", "--host", "https://elsewhere.example")
+	if r.code != ExitAuth || !strings.Contains(r.errOut, "CYALL_KEY") || called {
+		t.Fatalf("--host elsewhere: %d %s (request sent: %v)", r.code, r.errOut, called)
+	}
+	if strings.Contains(r.errOut, rwKey) {
+		t.Fatal("printed the key")
+	}
+	h.http = nil
+	// The profile's own host, spelled with a trailing slash, still works.
+	h.stdin = "x"
+	if r := h.run("put", "a", "-", "--host", h.srv.URL+"/"); r.code != 0 {
+		t.Fatalf("own host: %d %s", r.code, r.errOut)
+	}
+	// Plain http to anything but this machine is refused.
+	if r := h.run("get", "a", "--host", "http://elsewhere.example"); r.code != ExitUsage || !strings.Contains(r.errOut, "https") {
+		t.Fatalf("plain http: %d %s", r.code, r.errOut)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
