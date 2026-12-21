@@ -71,9 +71,9 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			if host == "" {
 				host = os.Getenv("CYALL_HOST")
 			}
-			fallback := DefaultHost
+			fallback, fromProfile := DefaultHost, false
 			if p, ok := f.Profiles[a.profile]; ok && a.profile != "" && p.Host != "" {
-				fallback = p.Host
+				fallback, fromProfile = p.Host, true
 			}
 			if host == "" && a.Interactive() && !keyStdin {
 				h, err := a.prompt("Server", fallback)
@@ -82,7 +82,7 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 				}
 				host = h
 			}
-			if host == "" && fallback == DefaultHost {
+			if host == "" && !fromProfile {
 				// Without a prompt, don't guess: the key may be for another server.
 				return usageErr("no terminal to ask for the server: pass --host (or set CYALL_HOST), as in --host " + DefaultHost)
 			}
@@ -117,9 +117,11 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 			}
 
 			c := a.newClient(host, "", key)
+			// --timeout is per request, so each request gets its own deadline,
+			// started after any prompt.
 			ctx, cancel := a.ctx()
-			defer cancel()
 			who, err := c.Whoami(ctx)
+			cancel()
 			project := a.project
 			kind, perms := "", ""
 			var ae *api.Error
@@ -143,7 +145,10 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 					return usageErr(fmt.Sprintf("invalid project key %q", project))
 				}
 				c.Project = project
-				if _, err := c.List(ctx, "", "", 1); err != nil {
+				ctx, cancel := a.ctx()
+				_, err := c.List(ctx, "", "", 1)
+				cancel()
+				if err != nil {
 					if errors.As(err, &ae) && ae.Status == 404 {
 						return &ExitError{Code: ExitAuth, Msg: fmt.Sprintf("this key doesn't belong to project %s", project), API: ae}
 					}
@@ -511,10 +516,11 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 				return &ExitError{Code: ExitAuth, Msg: "not logged in: run cyall login"}
 			}
 			c := a.newClient(r.Host, r.Project, r.Key)
+			// --timeout is per request, so each request gets its own deadline.
 			ctx, cancel := a.ctx()
-			defer cancel()
 			start := time.Now()
 			health, status, err := c.Health(ctx)
+			cancel()
 			if err != nil {
 				return apiErr(err, "")
 			}
@@ -532,7 +538,9 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 				keyLine = "no key: run cyall login, or set CYALL_KEY"
 				problem = &ExitError{Code: ExitAuth, Msg: "no API key"}
 			default:
+				ctx, cancel := a.ctx()
 				who, err := c.Whoami(ctx)
+				cancel()
 				var ae *api.Error
 				switch {
 				case err == nil:
@@ -556,7 +564,9 @@ Exits 0 only if the server is healthy and the key works for the project.`,
 						problem = &ExitError{Code: ExitUsage, Msg: "no project set: use --project or CYALL_PROJECT, or cyall login"}
 						break
 					}
+					ctx, cancel := a.ctx()
 					_, lerr := c.List(ctx, "", "", 1)
+					cancel()
 					switch {
 					case lerr == nil, errors.As(lerr, &ae) && ae.Status == 403:
 						// A write-only key can't list, but it is valid for this project.

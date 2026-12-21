@@ -3,11 +3,15 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DrewAPicture/contextyall-cli/internal/config"
 	"github.com/DrewAPicture/contextyall-cli/internal/fakeserver"
@@ -26,6 +30,8 @@ type harness struct {
 	cwd    string
 	tty    bool
 	stdin  string
+	in     io.Reader    // if set, used as stdin instead of stdin
+	http   *http.Client // if set, used instead of the fake server's client
 	editor func(path string) error
 }
 
@@ -53,14 +59,22 @@ type result struct {
 func (h *harness) run(args ...string) result {
 	h.t.Helper()
 	var out, errOut bytes.Buffer
+	var in io.Reader = strings.NewReader(h.stdin)
+	if h.in != nil {
+		in = h.in
+	}
+	client := h.srv.Client()
+	if h.http != nil {
+		client = h.http
+	}
 	a := &App{
-		In:        strings.NewReader(h.stdin),
+		In:        in,
 		Out:       &out,
 		Err:       &errOut,
 		StdinTTY:  h.tty,
 		StdoutTTY: h.tty,
 		Getwd:     func() (string, error) { return h.cwd, nil },
-		HTTP:      h.srv.Client(),
+		HTTP:      client,
 		RunEditor: h.editor,
 		ReadSecret: func() (string, error) {
 			return rwKey, nil
@@ -68,6 +82,7 @@ func (h *harness) run(args ...string) result {
 	}
 	code := Execute(a, args)
 	h.stdin = ""
+	h.in = nil
 	return result{code, out.String(), errOut.String()}
 }
 
@@ -715,5 +730,61 @@ func TestReviewRound6(t *testing.T) {
 	r = h.run("put", "gone", "--value", "x", "--if-match", `"999-v1"`)
 	if r.code != ExitConflict || strings.Contains(r.errOut, "already exists") || !strings.Contains(r.errOut, "gone was deleted") {
 		t.Fatalf("if-match on deleted entry: %d %s", r.code, r.errOut)
+	}
+}
+
+type failTransport struct{}
+
+func (failTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no network in tests")
+}
+
+// login --key-stdin --profile <name> uses that profile's host even when it is
+// the default server, rather than refusing for want of a --host.
+func TestLoginKeyStdinProfileOnDefaultHost(t *testing.T) {
+	h := newHarness(t)
+	f, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Profiles["prod"] = config.Profile{Host: DefaultHost, Project: "my-app"}
+	if err := f.Save(); err != nil {
+		t.Fatal(err)
+	}
+	h.http = &http.Client{Transport: failTransport{}}
+	h.stdin = rwKey
+	r := h.run("login", "--key-stdin", "--profile", "prod")
+	if r.code == ExitUsage || strings.Contains(r.errOut, "no terminal") {
+		t.Fatalf("login refused the profile's default host: %d %s", r.code, r.errOut)
+	}
+	if !strings.Contains(r.errOut, "no network in tests") {
+		t.Fatalf("login didn't try the profile's host: %d %s", r.code, r.errOut)
+	}
+}
+
+// slowReader waits before giving its data, like a user typing slowly.
+type slowReader struct {
+	delay time.Duration
+	data  io.Reader
+	once  bool
+}
+
+func (s *slowReader) Read(p []byte) (int, error) {
+	if !s.once {
+		time.Sleep(s.delay)
+		s.once = true
+	}
+	return s.data.Read(p)
+}
+
+// --timeout bounds each request, not the time spent answering a prompt.
+func TestLoginTimeoutExcludesPrompt(t *testing.T) {
+	h := newHarness(t)
+	h.srv.NoWhoami = true
+	h.tty = true
+	h.in = &slowReader{delay: 400 * time.Millisecond, data: strings.NewReader("my-app\n")}
+	r := h.run("login", "--host", h.srv.URL, "--timeout", "200ms")
+	if r.code != 0 {
+		t.Fatalf("slow project key answer: %d %s", r.code, r.errOut)
 	}
 }
