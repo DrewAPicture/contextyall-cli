@@ -52,6 +52,9 @@ changelog:
       - "^Merge "
 
 release:
+  # A tag like v1.3.0-rc.1 is published as a prerelease, which
+  # releases/latest (install.sh) skips.
+  prerelease: auto
   github:
     owner: DrewAPicture
     name: cyall-cli
@@ -62,6 +65,8 @@ homebrew_casks:
   - name: cyall
     ids: [cyall]
     binaries: [cyall]
+    # Prereleases don't update the cask.
+    skip_upload: auto
     homepage: https://github.com/DrewAPicture/cyall-cli
     description: Command-line client for the ContextY'all context store
     repository:
