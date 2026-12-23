@@ -28,10 +28,15 @@ jobs:
   release:
     if: >-
       github.event_name == 'push' ||
-      (github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/'))
-    # On the job, not the workflow: every closed PR starts a run whose job is
-    # skipped, and a workflow-level group would let those cancel a release
-    # waiting its turn. Skipped jobs never join the group.
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'release/'))
+    # A release branch must live in this repository: a fork's release/* PR
+    # never releases.
+    #
+    # Concurrency is on the job, not the workflow: every closed PR starts a
+    # run whose job is skipped, and a workflow-level group would let those
+    # cancel a release waiting its turn. Skipped jobs never join the group.
     concurrency:
       group: release
       cancel-in-progress: false

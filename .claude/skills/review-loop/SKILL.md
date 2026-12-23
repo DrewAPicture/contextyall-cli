@@ -7,7 +7,7 @@ description: Run a cyall-cli PR through the review loop (this repo only). Each r
 
 Adapted from the review loop in Drew's other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew".
 
-Release PRs (`release/x.y.z`, made by the `release` skill) are out of scope: they only add a CHANGELOG section, and merging one ships a release, so only merge one when Drew means to ship.
+Release PRs (`release/x.y.z` branches in this repository, made by the `release` skill) are out of scope: they only add a CHANGELOG section, and merging one ships a release, so only merge one when Drew means to ship. A PR from a fork, or one that changes anything besides `CHANGELOG.md`, isn't a release PR whatever its branch is called: it goes through the loop, and the release workflow ignores fork branches.
 
 ## Steps
 

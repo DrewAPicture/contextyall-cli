@@ -14,7 +14,7 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 
 - **Run every PR into `main` through the review loop** (`.claude/skills/review-loop/SKILL.md`), including PRs you open yourself. Don't wait to be asked.
 - **Merge when it passes.** Once every step of the skill has passed (the step 1 checks, a clean `code-review` round on the final head, the `security-review` pass for security-sensitive PRs, bringing the head up to date with `main`, and green CI on that head), squash-merge the PR into `main` without asking. Stop and ask Drew instead for anything the skill lists under "Stop and ask Drew", or if GitHub refuses the merge.
-- Release PRs (`release/x.y.z`) skip the loop; see "Releasing".
+- Release PRs (a `release/x.y.z` branch in this repository, not a fork, that changes only `CHANGELOG.md`) skip the loop; see "Releasing". Any other PR goes through it, whatever its branch is called.
 
 ## Commands
 
