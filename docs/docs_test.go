@@ -3,6 +3,7 @@ package main
 import (
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,5 +101,36 @@ func TestServeLikePages(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("%s: got %d, want %d", path, w.Code, want)
 		}
+	}
+}
+
+// The safe-update script must stop when a read fails: an empty ETag would
+// make its put unconditional.
+func TestUpdateScriptStopsOnFailedRead(t *testing.T) {
+	md := read(t, filepath.Join(build(t), "conflicts.md"))
+	_, script, _ := strings.Cut(md, "## Update from a script")
+	_, script, _ = strings.Cut(script, "```bash\n")
+	script, _, _ = strings.Cut(script, "```")
+	sh, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("no jq")
+	}
+	dir := t.TempDir()
+	// A cyall whose reads fail, and which records any put.
+	fake := "#!/bin/sh\n[ \"$1\" = put ] && touch put-ran && exit 0\nexit 6\n"
+	if err := os.WriteFile(filepath.Join(dir, "cyall"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(sh, "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := cmd.Run(); err == nil {
+		t.Error("the script succeeded though its reads failed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "put-ran")); err == nil {
+		t.Error("the script wrote the entry though its reads failed")
 	}
 }

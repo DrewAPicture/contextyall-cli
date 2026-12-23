@@ -14,11 +14,14 @@ If you piped the key in with `--key-stdin`, the command before the pipe printed 
 
 ## "the API key was rejected"
 
-The key is mistyped, or it was revoked on the server. Run `cyall login` with a new one.
+The key is mistyped, or it was revoked on the server. `cyall status` shows where the key came from:
+
+- **`from credential store`:** run `cyall login --profile <name>` with the profile it shows, and paste a new key.
+- **`from CYALL_KEY`:** put a new key in that variable.
 
 ## "not logged in" or "no API key"
 
-There's no saved key for the profile in use. Run `cyall login`, or set `CYALL_HOST`, `CYALL_PROJECT` and `CYALL_KEY`.
+There's no saved key for the profile in use. Run `cyall login`, or `cyall login --profile <name>` if the message names a profile. You can also set `CYALL_HOST`, `CYALL_PROJECT` and `CYALL_KEY`.
 
 If the message says a saved key is only sent to its own server, `--host` or `CYALL_HOST` points somewhere other than the profile's server. Remove it, or set `CYALL_KEY` for that server.
 

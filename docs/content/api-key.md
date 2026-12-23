@@ -33,7 +33,7 @@ The key goes in your system's credential store, never in a file:
 | Windows | Credential Manager |
 | Linux | Secret Service (GNOME Keyring or KWallet) |
 
-`cyall` never prints a key in full. Where it needs to name one, it shows only the key's public id, such as `cyall_Ab12Cd34Ef56Gh78_…`.
+`cyall` never prints a key in full. Where it needs to name one, it shows only the key's public id, such as `cyall_Ab12Cd34Ef56Gh78_…`. An older key has no public id, so `cyall` shows its first 12 characters instead. Six of those are part of the secret, so leave them out of anything you post in public.
 
 ## Use a password manager
 
@@ -62,6 +62,14 @@ export CYALL_KEY="$MY_CI_SECRET"
 
 ## Replace or remove a key
 
-To replace a key, run `cyall login` again with the new one. A key for the same project and server updates the same profile.
+To replace a key, log in again with the profile's name, and paste the new key when it asks:
+
+```bash
+cyall login --profile my-app
+```
+
+[`cyall profile ls`](profile.md#ls) lists the names. Without `--profile`, `login` saves the key under its project's name, so a profile you named yourself would keep the old key.
+
+This also makes that profile the current one. Add `--no-switch` to stay on the one you have.
 
 To remove a key from this machine, run [`cyall logout`](logout.md). This doesn't revoke the key on the server; ask the person who runs it to do that.

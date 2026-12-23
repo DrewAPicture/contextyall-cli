@@ -35,11 +35,15 @@ $ cyall get roadmap --meta
 3. Write it back with `--if-match`.
 
 ```bash
+set -euo pipefail
+
 etag=$(cyall get roadmap --meta | jq -r .etag)
 cyall get roadmap -o roadmap.md
 echo "- Ship the docs" >> roadmap.md
 cyall put roadmap roadmap.md --if-match "$etag"
 ```
+
+Keep the `set -euo pipefail` line: it stops the script if a read fails. Without it, `$etag` could end up empty, and an empty `--if-match` checks nothing, so `put` would overwrite whatever is there.
 
 The ETag includes its double quotes, so keep them when you type one by hand: `--if-match '"812-v3"'`.
 
