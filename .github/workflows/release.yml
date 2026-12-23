@@ -13,7 +13,7 @@ name: Release
 # (archives, checksums.txt, install.sh) and, for a stable version, updates
 # the Homebrew cask in DrewAPicture/homebrew-tap. A tag pushed by this job
 # doesn't start the workflow again (GitHub doesn't trigger workflows from
-# GITHUB_TOKEN pushes), so each release runs once.
+# GITHUB_TOKEN), so each release runs once.
 on:
   pull_request:
     types: [closed]
@@ -37,7 +37,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
-      contents: write # push the tag, create the release and upload its files
+      contents: write # create the tag and the release and upload its files
     env:
       EVENT: ${{ github.event_name }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -49,6 +49,10 @@ jobs:
           # The merge commit for a release PR, the tagged commit for a tag.
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0 # GoReleaser needs the earlier tags for the changelog
+          # Keep the write token out of .git/config, where go test (and any
+          # dependency's code it runs) could read it. Only the tag step and
+          # GoReleaser get a token, through their own env.
+          persist-credentials: false
 
       - name: Work out the version
         id: version
@@ -102,6 +106,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           TAG: v${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # A re-run finds the tag already there; it must be on this commit.
           if existing="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
@@ -111,8 +116,10 @@ jobs:
             fi
             echo "Tag $TAG is already on $MERGE_SHA."
           else
+            # GoReleaser reads the local tag; the API call publishes it.
             git tag "$TAG" "$MERGE_SHA"
-            git push origin "refs/tags/$TAG"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$MERGE_SHA" --silent
           fi
 
       - name: Pick the GoReleaser arguments
