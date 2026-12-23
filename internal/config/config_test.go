@@ -69,16 +69,22 @@ func TestNormalizeHostRefusesKeys(t *testing.T) {
 
 func TestRedactKeys(t *testing.T) {
 	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
-	legacy := "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	legacy := "cyall_q7Rk-2ZtLmX0vB_nY4sHdW9cJf6PgTaE1uKiQo3SxMb"
+	// Named by its shape, however its letters fall.
+	plain := "cyall_aaaaaaaaaaaaaaaa_" + strings.Repeat("b", 43)
 	for in, want := range map[string]string{
 		`profile "` + key + `" and ` + legacy + ".": `profile "cyall_…" and cyall_….`,
+		plain:                       "cyall_…",
+		"notes_cyall_cli_" + key:    "notes_cyall_…",
+		key[:len(key)-1]:            "cyall_…",
 		KeyPrefix(key):              KeyPrefix(key),
 		KeyPrefix(legacy):           KeyPrefix(legacy),
 		"cyall_release_notes saved": "cyall_release_notes saved",
 		key + "-old":                "cyall_…",
 		legacy + "_old":             "cyall_…",
 		// A long entry name, as in the path of the copy edit keeps.
-		"/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt": "/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt",
+		"/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt":      "/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt",
+		"/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt": "/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt",
 	} {
 		if got := RedactKeys(in); got != want {
 			t.Errorf("%s: got %s, want %s", in, got, want)

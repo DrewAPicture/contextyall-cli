@@ -52,21 +52,29 @@ func KeyPrefix(s string) string {
 // HasKeyText reports whether s contains the start of an API key.
 func HasKeyText(s string) bool { return strings.Contains(strings.ToLower(s), "cyall_") }
 
-// fullKey matches a whole key, in either format, anywhere in a text. It's
-// longer than anything KeyPrefix returns.
-var fullKey = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
+var (
+	// longRun matches cyall_ and at least as many characters as a whole key
+	// has, in either format. It's longer than anything KeyPrefix returns.
+	longRun = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
+	// currentKey finds a current-format key inside a longer run.
+	currentKey = regexp.MustCompile(`cyall_[A-Za-z0-9]{16}_[1-9A-HJ-NP-Za-km-z]{43}`)
+	// innerCapital is a capital letter in the middle of a word.
+	innerCapital = regexp.MustCompile(`[a-z0-9][A-Z]`)
+)
 
 // RedactKeys hides any whole API key in s. Messages repeat what the user
 // typed, and that can be a key given in the wrong place. They also name
 // entries and files, such as the copy edit keeps, and those must stay
-// readable: a match with no capital letter is a name, since a key's 43 random
-// characters all but always have one.
+// readable. A current-format key is known by its shape. Anything else that
+// long is taken for a key when its letters look random: at least three
+// capitals in the middle of words, which about 1 random legacy key in 70,000
+// lacks and names like cyall_cli_2026-12-23-PR-42-Release-notes don't have.
 func RedactKeys(s string) string {
-	return fullKey.ReplaceAllStringFunc(s, func(m string) string {
-		if m == strings.ToLower(m) {
-			return m
+	return longRun.ReplaceAllStringFunc(s, func(m string) string {
+		if currentKey.MatchString(m) || len(innerCapital.FindAllString(m, 3)) == 3 {
+			return "cyall_…"
 		}
-		return "cyall_…"
+		return m
 	})
 }
 
