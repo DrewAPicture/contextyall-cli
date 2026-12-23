@@ -834,7 +834,8 @@ func TestLoginKeyAtServerPrompt(t *testing.T) {
 	}
 }
 
-// A key given where something else belongs is never printed or sent.
+// A key given where something else belongs is never printed, and one given as
+// a server address is never sent.
 func TestMisplacedKeyIsHidden(t *testing.T) {
 	h := newHarness(t)
 	h.login(rwKey)
