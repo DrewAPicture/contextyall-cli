@@ -1,0 +1,5 @@
+# Agent and maintainer files stay out of GitHub's "Source code" downloads
+# (git archive). Release archives are built by GoReleaser and never had them.
+/.claude/ export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
