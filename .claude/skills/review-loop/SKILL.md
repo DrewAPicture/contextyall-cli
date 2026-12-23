@@ -32,7 +32,7 @@ Release PRs (`release/x.y.z` branches in this repository, made by the `release` 
 - **CI is red on `main`.** If the CI run for a merge you made fails, tell Drew with the run link and don't merge more PRs on top of it until Drew answers.
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
-- **The CLI's interface.** Exit codes, `--json` output, flag names, environment variables and config file formats are what scripts and agents depend on (see `internal/cli/exit.go` and the README). A fix that changes one of them, or changes which host, project or key a command uses, goes to Drew instead of being decided in the loop. Additive changes are fine.
+- **The CLI's interface.** Exit codes, `--json` output, flag names, environment variables and config file formats are what scripts and agents depend on (see `internal/cli/exit.go` and `docs/content/`). A fix that changes one of them, or changes which host, project or key a command uses, goes to Drew instead of being decided in the loop. Additive changes are fine.
 - **Anything that would weaken a rule in `AGENTS.md`**: printing more of a key, storing a key outside the credential store, prompting without a terminal, plain `http://` to a non-local host.
 - **Changes to the review or release rules themselves.** A PR that edits `AGENTS.md`, `CLAUDE.md` or anything under `.claude/` needs Drew's explicit OK before merging.
 - **Release and CI config.** Edits to `.goreleaser.yaml`, `install.sh` or any workflow under `.github/workflows/` need Drew's explicit OK before merging, even mid-loop, unless the PR exists to change them and Drew asked for it.
