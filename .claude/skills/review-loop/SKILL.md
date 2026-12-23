@@ -13,6 +13,7 @@ Release PRs (`release/x.y.z` branches in this repository, made by the `release` 
 
 1. **Start from a working PR.** CI (`.github/workflows/ci.yml`) runs `go vet` and the tests on Linux, macOS and Windows, gofmt and a build of every release target on Linux, plus `goreleaser check` and `shellcheck install.sh`. It must be green on the head before merging. Run the checks below by hand too, before pushing:
    - `gofmt -l .` (must print nothing), `go vet ./...`, `go test ./...`.
+   - `gofmt -l .`, `go vet ./...` and `go test ./...` in `docs/` too when the change touches it or a command's flags or help.
    - `GOOS=windows go vet ./...` and `GOOS=darwin go vet ./...` when the change touches files with build tags or OS-specific code (`internal/config/owner_*.go`, paths, terminals, the credential store).
    - `goreleaser check` if `.goreleaser.yaml` changed, and `goreleaser release --snapshot --clean` if the build, archive or cask settings changed. Delete `dist/` afterwards.
    - `shellcheck install.sh` if it changed. Test it against the snapshot's archives by swapping `fetch` for a local copy: a latest install, a pinned `CYALL_VERSION`, a tampered checksum (must refuse) and a cut-off download (`head -c 1500 install.sh | sh` must run nothing).
@@ -32,7 +33,7 @@ Release PRs (`release/x.y.z` branches in this repository, made by the `release` 
 - **CI is red on `main`.** If the CI run for a merge you made fails, tell Drew with the run link and don't merge more PRs on top of it until Drew answers.
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
-- **The CLI's interface.** Exit codes, `--json` output, flag names, environment variables and config file formats are what scripts and agents depend on (see `internal/cli/exit.go` and the README). A fix that changes one of them, or changes which host, project or key a command uses, goes to Drew instead of being decided in the loop. Additive changes are fine.
+- **The CLI's interface.** Exit codes, `--json` output, flag names, environment variables and config file formats are what scripts and agents depend on (see `internal/cli/exit.go` and `docs/content/`). A fix that changes one of them, or changes which host, project or key a command uses, goes to Drew instead of being decided in the loop. Additive changes are fine.
 - **Anything that would weaken a rule in `AGENTS.md`**: printing more of a key, storing a key outside the credential store, prompting without a terminal, plain `http://` to a non-local host.
 - **Changes to the review or release rules themselves.** A PR that edits `AGENTS.md`, `CLAUDE.md` or anything under `.claude/` needs Drew's explicit OK before merging.
 - **Release and CI config.** Edits to `.goreleaser.yaml`, `install.sh` or any workflow under `.github/workflows/` need Drew's explicit OK before merging, even mid-loop, unless the PR exists to change them and Drew asked for it.
