@@ -29,7 +29,7 @@ export EDITOR="code --wait"
 ## What gets saved
 
 - **You made no changes:** nothing is saved.
-- **The key doesn't exist yet:** you start from an empty file, and saving creates the entry.
+- **The key doesn't exist yet:** you start from an empty file, and saving creates the entry. If the file is still empty, nothing is created.
 - **The body isn't valid,** such as broken JSON: you can edit it again, or stop and keep your copy.
 - **Someone else saved first:** nothing is overwritten. You can merge, save your copy, overwrite or stop. See [Avoid overwriting changes](conflicts.md#edit-by-hand).
 

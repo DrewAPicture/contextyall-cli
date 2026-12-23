@@ -43,7 +43,7 @@ The file may set only `profile` or `project`. It can't hold a key or a server, s
 
 `cyall` checks the current folder and then each folder above it. It stops at the top of the repository (the nearest folder with `.git`) or at your home folder. Outside both, it checks only the current folder.
 
-On macOS and Linux, `cyall` ignores a `.cyall.toml` or `.git` that belongs to another user, and a `.cyall.toml` that anyone can write to.
+On macOS and Linux, `cyall` ignores a `.cyall.toml` or `.git` that belongs to another user (other than root), and a `.cyall.toml` that anyone can write to.
 
 If one folder holds several repositories, put a `.cyall.toml` in each of them. A single file above them has no effect.
 

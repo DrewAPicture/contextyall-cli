@@ -6,7 +6,7 @@ Every command ends with one of these codes. They're stable, so scripts can rely 
 | --- | --- | --- |
 | 0 | Success | |
 | 1 | Other error | Anything not listed below. |
-| 2 | Bad usage or input | A wrong flag, invalid JSON, or HTTP 400. |
+| 2 | Bad usage or input | A wrong flag, invalid JSON, or HTTP 400 or 415. |
 | 3 | Not found | No entry has that key (HTTP 404). |
 | 4 | Not authorised | No key is set, or the server refused it (HTTP 401 or 403). |
 | 5 | Conflict | Someone else changed the entry, or `--create` found one (HTTP 412). |

@@ -39,7 +39,7 @@ func expand(src string) (string, error) {
 		return "```text\n" + usageLine(cmd) + "\n```"
 	})
 	if failed == nil && strings.Contains(out, "<!--") {
-		failed = fmt.Errorf("unknown comment directive: %s", out[strings.Index(out, "<!--"):][:40])
+		failed = fmt.Errorf("unknown comment directive: %s", strings.SplitN(out[strings.Index(out, "<!--"):], "\n", 2)[0])
 	}
 	return out, failed
 }
