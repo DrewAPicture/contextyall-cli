@@ -25,3 +25,9 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 - **No prompts without a terminal.** When stdin or stdout isn't a TTY, a command that would ask must fail with a message naming the flag that answers it.
 - Pin third-party GitHub Actions by full commit SHA with the version in a comment.
 - Never rebase or force-push. Update a branch from `main` with `git merge --no-ff origin/main`.
+
+## Releasing
+
+- A release is a `vX.Y.Z` tag on `main` (Go modules need the `v`). Pushing the tag runs `.github/workflows/release.yml`: tests, then GoReleaser (`.goreleaser.yaml`) builds six targets, creates the GitHub release (archives, `checksums.txt`, `install.sh`) and updates the cask in the Homebrew tap using the `HOMEBREW_TAP_TOKEN` secret. Don't push a release tag unless the maintainer asks.
+- `install.sh` relies on the archive names (`cyall_<version>_<os>_<arch>.tar.gz`) and `checksums.txt`; change them together.
+- Run `goreleaser check` after editing `.goreleaser.yaml`; CI runs it too, plus `shellcheck install.sh`.

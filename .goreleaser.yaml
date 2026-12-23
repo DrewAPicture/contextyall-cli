@@ -1,0 +1,88 @@
+# GoReleaser config for cyall. The release workflow runs it when a vX.Y.Z
+# tag is pushed. Check it locally with:
+#   goreleaser check
+#   goreleaser release --snapshot --clean
+version: 2
+
+project_name: cyall
+
+before:
+  hooks:
+    - go mod tidy -diff
+
+builds:
+  - id: cyall
+    main: ./cmd/cyall
+    binary: cyall
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.CommitDate}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: cyall
+    ids: [cyall]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    # cyall_1.2.3_darwin_arm64.tar.gz; install.sh relies on this pattern.
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev"
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge "
+
+release:
+  # A tag like v1.3.0-rc.1 is published as a prerelease, which
+  # releases/latest (install.sh) skips.
+  prerelease: auto
+  github:
+    owner: DrewAPicture
+    name: cyall-cli
+  extra_files:
+    - glob: ./install.sh
+
+homebrew_casks:
+  - name: cyall
+    ids: [cyall]
+    binaries: [cyall]
+    # Prereleases don't update the cask.
+    skip_upload: auto
+    homepage: https://github.com/DrewAPicture/cyall-cli
+    description: Command-line client for the ContextY'all context store
+    repository:
+      owner: DrewAPicture
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    commit_author:
+      name: cyall release bot
+      email: noreply@github.com
+    commit_msg_template: "cyall {{ .Tag }}"
+    # Release builds aren't signed or notarized yet, so macOS would refuse
+    # to run the binary. Clear the quarantine flag on install.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/cyall"]
+          end

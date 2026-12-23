@@ -4,17 +4,33 @@
 
 It runs on macOS, Linux and Windows as a single binary, works the same for people and for agents, and keeps API keys in your OS credential store.
 
-> **Status:** early development. There are no release builds yet; build from source (below).
+> **Status:** early development.
 
 ## Install
 
-From source, with Go 1.26 or later:
+**Homebrew** (macOS and Linux):
+
+```bash
+brew install drewapicture/tap/cyall
+```
+
+**Install script** (macOS and Linux). It downloads the latest release for your system, checks it against the release's `checksums.txt`, and puts `cyall` in `/usr/local/bin` if you can write there, else `~/.local/bin`:
+
+```bash
+curl -fsSL https://github.com/DrewAPicture/cyall-cli/releases/latest/download/install.sh | sh
+```
+
+Set `CYALL_VERSION=1.2.3` for a specific version, or `CYALL_INSTALL_DIR` for another folder. To read the script first, download it and run it with `sh install.sh`.
+
+**Windows:** download `cyall_<version>_windows_amd64.zip` (or `arm64`) from [Releases](https://github.com/DrewAPicture/cyall-cli/releases), unzip it, and put `cyall.exe` somewhere on your `PATH`.
+
+**From source**, with Go 1.26 or later:
 
 ```bash
 go install github.com/DrewAPicture/cyall-cli/cmd/cyall@latest
 ```
 
-Homebrew, an install script and Windows packages will follow with the first release.
+Release builds aren't signed or notarized yet. The Homebrew cask clears macOS's quarantine flag on install; if you download an archive by hand on macOS and it won't open, run `xattr -d com.apple.quarantine cyall`.
 
 ## Get started
 
@@ -113,6 +129,12 @@ go build -o cyall ./cmd/cyall
 ```
 
 Tests run commands in-process against an in-memory fake of the API (`internal/fakeserver`) and a mock credential store.
+
+## Releasing
+
+Releases are tags of the form `vX.Y.Z` on `main` (Go modules need the `v`). Pushing one runs `.github/workflows/release.yml`, which tests the tagged commit, then runs [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`) to build every target, create the GitHub release with the archives, `checksums.txt` and `install.sh`, and update the cask in the Homebrew tap. The tap update needs a `HOMEBREW_TAP_TOKEN` repository secret: a fine-grained token with write access to the tap repository's contents.
+
+Check the config locally with `goreleaser check` and `goreleaser release --snapshot --clean`.
 
 ## License
 
