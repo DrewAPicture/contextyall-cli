@@ -132,7 +132,7 @@ Tests run commands in-process against an in-memory fake of the API (`internal/fa
 
 ## Releasing
 
-Releases are tags of the form `vX.Y.Z` on `main` (Go modules need the `v`). Pushing one runs `.github/workflows/release.yml`, which tests the tagged commit, then runs [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`) to build every target, create the GitHub release with the archives, `checksums.txt` and `install.sh`, and update the cask in the Homebrew tap. The tap update needs a `HOMEBREW_TAP_TOKEN` repository secret: a fine-grained token with write access to the tap repository's contents.
+Releases go through a release PR from `release/x.y.z` into `main` that adds the version's section to [`CHANGELOG.md`](CHANGELOG.md), with the release notes in its body (`.claude/skills/release/SKILL.md` has the steps). Squash-merging it runs `.github/workflows/release.yml`, which checks the CHANGELOG matches the branch, runs the tests, tags the merge commit `vx.y.z` (Go modules need the `v`), then runs [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`) to build every target, create the GitHub release with the archives, `checksums.txt` and `install.sh`, and update the cask in the Homebrew tap. Pushing a `vx.y.z` tag on `main` by hand runs the same workflow. Prerelease versions (`x.y.z-rc.1`) publish as prereleases and leave the cask alone. The tap update needs a `HOMEBREW_TAP_TOKEN` repository secret: a fine-grained token with write access to the tap repository's contents.
 
 Check the config locally with `goreleaser check` and `goreleaser release --snapshot --clean`.
 
