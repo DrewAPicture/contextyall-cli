@@ -25,7 +25,29 @@ permissions:
   contents: read
 
 jobs:
+  # Tests run in their own job, with a read-only token and no secrets, so
+  # test code (and any dependency's code it runs) never shares a runner with
+  # the release credentials.
+  test:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'release/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
   release:
+    needs: test
     if: >-
       github.event_name == 'push' ||
       (github.event.pull_request.merged == true &&
@@ -54,8 +76,7 @@ jobs:
           # The merge commit for a release PR, the tagged commit for a tag.
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0 # GoReleaser needs the earlier tags for the changelog
-          # Keep the write token out of .git/config, where go test (and any
-          # dependency's code it runs) could read it. Only the tag step and
+          # Keep the write token out of .git/config. Only the tag step and
           # GoReleaser get a token, through their own env.
           persist-credentials: false
 
@@ -106,8 +127,6 @@ jobs:
           go-version-file: go.mod
           # No shared build cache in the job that holds the release secrets.
           cache: false
-      - run: go vet ./...
-      - run: go test ./...
 
       - name: Tag the merge commit
         if: github.event_name == 'pull_request'

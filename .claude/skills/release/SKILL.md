@@ -9,7 +9,7 @@ argument-hint: "[patch|minor|major]"
 A release is a PR from `release/x.y.z` into `main` that only adds the version's section to `CHANGELOG.md`, with the release notes in its body. Go has no version file: release builds get their version from the tag. Squash-merging the PR is what ships it. `.github/workflows/release.yml` then:
 
 1. checks that the branch names an `x.y.z` version (or `x.y.z-rc.N`) and that the top section of `CHANGELOG.md` at the merge commit says the same,
-2. runs `go vet` and the tests, tags the merge commit `vx.y.z` (Go modules need the `v`), and
+2. runs `go vet` and the tests in a separate job without secrets, then tags the merge commit `vx.y.z` (Go modules need the `v`), and
 3. runs GoReleaser, which builds every target, creates the GitHub release `vx.y.z` with the notes between the markers in the PR body, and, for a stable version, updates the cask in the Homebrew tap. A prerelease version (`1.3.0-rc.1`) is published as a prerelease and leaves the cask and `releases/latest` alone.
 
 The latest `vx.y.z` tag is the current release. Always compute the new version from it. Before the first release there are no tags; the first release is `0.1.0` unless the user picks another.
