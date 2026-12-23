@@ -10,7 +10,11 @@ That's expected. `cyall login` hides the key as you paste it. Press Enter afterw
 
 What `cyall` received doesn't start with `cyall_`, or is missing part of the key. Copy the whole key again.
 
-If you piped the key in with `--key-stdin`, the command before the pipe printed something else, or nothing. Run `cyall login` on its own and paste the key when it asks.
+If you piped the key in with `--key-stdin`, the command before the pipe printed something else. Run `cyall login` on its own and paste the key when it asks.
+
+## "no key came in on stdin"
+
+The command or clipboard you piped from was empty. Run `cyall login` on its own and paste the key when it asks.
 
 ## "the API key was rejected"
 
