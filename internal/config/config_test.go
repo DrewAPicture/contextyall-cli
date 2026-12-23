@@ -54,6 +54,34 @@ func TestNormalizeHost(t *testing.T) {
 	}
 }
 
+// A key given as a server address is refused, and the error doesn't repeat it.
+func TestNormalizeHostRefusesKeys(t *testing.T) {
+	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	for _, h := range []string{key, `"` + key + `"`, "Bearer " + key, "export CYALL_KEY=" + key, "https://" + key, "https://x.example/" + key, strings.ToUpper(key), key[:20]} {
+		_, err := NormalizeHost(h)
+		if err == nil || !strings.Contains(err.Error(), "API key") {
+			t.Errorf("%s: %v", h, err)
+		} else if strings.Contains(strings.ToLower(err.Error()), "ab12cd34") {
+			t.Errorf("the error repeats the key: %v", err)
+		}
+	}
+}
+
+func TestRedactKeys(t *testing.T) {
+	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	legacy := "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	for in, want := range map[string]string{
+		`profile "` + key + `" and ` + legacy + ".": `profile "cyall_…" and cyall_….`,
+		KeyPrefix(key):              KeyPrefix(key),
+		KeyPrefix(legacy):           KeyPrefix(legacy),
+		"cyall_release_notes saved": "cyall_release_notes saved",
+	} {
+		if got := RedactKeys(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestResolvePrecedence(t *testing.T) {
 	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
 	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {

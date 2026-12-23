@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DrewAPicture/cyall-cli/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -135,9 +136,12 @@ func Execute(a *App, args []string) int {
 		}
 		ee = &ExitError{Code: code, Msg: err.Error(), Usage: usage}
 	}
+	// A message can repeat an argument, which may be a key given in the
+	// wrong place, such as --profile cyall_….
+	msg := config.RedactKeys(ee.Msg)
 	// Messages can carry server text and entry keys: keep escape sequences
 	// out of the terminal.
-	fmt.Fprintf(a.Err, "cyall: %s", safeString(strings.TrimRight(ee.Msg, "\n")))
+	fmt.Fprintf(a.Err, "cyall: %s", safeString(strings.TrimRight(msg, "\n")))
 	if ee.API != nil && ee.API.Code != "" {
 		fmt.Fprintf(a.Err, " [%s]", safeString(ee.API.Code))
 	}
@@ -149,7 +153,7 @@ func Execute(a *App, args []string) int {
 	// already written its result (status, or rm part-way through), the error
 	// goes only to stderr and the exit code.
 	if a.jsonOut && !a.wroteJSON {
-		out := map[string]any{"error": "cli_error", "message": ee.Msg, "exitCode": ee.Code}
+		out := map[string]any{"error": "cli_error", "message": msg, "exitCode": ee.Code}
 		if ee.API != nil {
 			out["status"] = ee.API.Status
 			if ee.API.Code != "" {

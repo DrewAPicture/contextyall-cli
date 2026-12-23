@@ -236,6 +236,12 @@ func NormalizeHost(h string) (string, error) {
 	if h == "" {
 		return "", errors.New("host is empty")
 	}
+	// A key pasted in the wrong place would be looked up in DNS and shown in
+	// errors. No server address has "cyall_" in it, so any that does is
+	// refused without repeating it, quoted, prefixed or cut short too.
+	if HasKeyText(h) {
+		return "", errors.New("the server address has an API key in it (cyall_…); give the server's address, such as https://contextyall.dev, and keep the key for cyall login or CYALL_KEY")
+	}
 	if !strings.Contains(h, "://") {
 		h = "https://" + h
 	}

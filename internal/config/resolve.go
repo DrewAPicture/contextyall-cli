@@ -49,6 +49,17 @@ func KeyPrefix(s string) string {
 	return "(not a valid key)"
 }
 
+// HasKeyText reports whether s contains the start of an API key.
+func HasKeyText(s string) bool { return strings.Contains(strings.ToLower(s), "cyall_") }
+
+// fullKey matches a whole key, in either format, anywhere in a text. It's
+// longer than anything KeyPrefix returns.
+var fullKey = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
+
+// RedactKeys hides any whole API key in s. Messages repeat what the user
+// typed, and that can be a key given in the wrong place.
+func RedactKeys(s string) string { return fullKey.ReplaceAllString(s, "cyall_…") }
+
 // ErrNoCredentialStore means the OS has no usable credential store.
 var ErrNoCredentialStore = errors.New("no OS credential store is available")
 

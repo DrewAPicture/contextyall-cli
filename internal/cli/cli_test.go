@@ -834,6 +834,44 @@ func TestLoginKeyAtServerPrompt(t *testing.T) {
 	}
 }
 
+// A key given where something else belongs is never printed or sent.
+func TestMisplacedKeyIsHidden(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	secret := rwKey[len("cyall_"):]
+	check := func(name string, r result) {
+		t.Helper()
+		if r.code == 0 || strings.Contains(r.out+r.errOut, secret) {
+			t.Errorf("%s: code %d, out %q, err %q", name, r.code, r.out, r.errOut)
+		}
+	}
+	for _, args := range [][]string{
+		{"get", "a", "--host", rwKey},
+		{"get", "a", "--host", "Bearer " + rwKey, "--json"},
+		{"get", "a", "--profile", rwKey},
+		{"get", "a", "--project", rwKey, "--json"},
+		{"get", rwKey, "-v"},
+		{"login", "--key-stdin", "--host", rwKey},
+		{"profile", "use", rwKey},
+		{rwKey},
+	} {
+		check(strings.Join(args[:len(args)-1], " "), h.run(args...))
+	}
+	t.Setenv("CYALL_HOST", rwKey)
+	check("CYALL_HOST", h.run("status"))
+	t.Setenv("CYALL_HOST", "")
+
+	h.tty = true
+	for _, answer := range []string{rwKey, `"` + rwKey + `"`, "Bearer " + rwKey, "export CYALL_KEY=" + rwKey} {
+		h.stdin = answer + "\n"
+		r := h.run("login")
+		check("Server question", r)
+		if r.code != ExitUsage || strings.Contains(r.errOut, "input hidden") {
+			t.Errorf("answer accepted: %d %s", r.code, r.errOut)
+		}
+	}
+}
+
 func TestLoginEmptyStdin(t *testing.T) {
 	h := newHarness(t)
 	for _, in := range []string{"", "\n"} {

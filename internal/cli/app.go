@@ -76,11 +76,12 @@ func (a *App) Interactive() bool { return a.StdinTTY && a.StdoutTTY }
 
 func (a *App) infof(format string, args ...any) {
 	if !a.quiet {
-		fmt.Fprintln(a.Err, safeString(fmt.Sprintf(format, args...)))
+		fmt.Fprintln(a.Err, safeString(config.RedactKeys(fmt.Sprintf(format, args...))))
 	}
 }
 
 func (a *App) prompt(label, def string) (string, error) {
+	label = config.RedactKeys(label)
 	if def != "" {
 		fmt.Fprintf(a.Err, "%s [%s]: ", label, def)
 	} else {
@@ -154,7 +155,9 @@ func (a *App) client() (*api.Client, *config.Resolved, error) {
 func (a *App) newClient(host, project, key string) *api.Client {
 	c := &api.Client{Host: host, Project: project, Key: key, HTTP: a.HTTP, UserAgent: "cyall/" + Version}
 	if a.verbose {
-		c.Trace = func(format string, args ...any) { fmt.Fprintf(a.Err, format+"\n", args...) }
+		c.Trace = func(format string, args ...any) {
+			fmt.Fprintln(a.Err, config.RedactKeys(fmt.Sprintf(format, args...)))
+		}
 	}
 	return c
 }
