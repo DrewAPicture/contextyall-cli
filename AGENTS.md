@@ -19,7 +19,7 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 ## Commands
 
 - `go test ./...` runs everything. Tests use `keyring.MockInit()` and `CYALL_CONFIG_DIR`, so they never touch the real credential store or config.
-- `go vet ./...` and `gofmt -l .` (must print nothing) run in CI on Linux, macOS and Windows.
+- `go vet ./...` runs in CI on Linux, macOS and Windows, and `gofmt -l .` (must print nothing) on Linux.
 - `go build -o cyall ./cmd/cyall` builds a local binary.
 
 ## Rules
