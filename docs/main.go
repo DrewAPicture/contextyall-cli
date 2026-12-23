@@ -1,7 +1,8 @@
 // Command docs builds the cyall reference site from the Markdown in content/.
 //
 // Each page is written twice: name.html, which GitHub Pages serves at /name,
-// and name.md, so adding .md to a page's address gives its Markdown.
+// and name.md, so adding .md to a page's address gives its Markdown. The home
+// page's is index.md.
 //
 //	go run . -out _site        build once
 //	go run . -serve :8080      build, then serve it the way GitHub Pages does

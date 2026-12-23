@@ -39,7 +39,7 @@ set -euo pipefail
 
 etag=$(cyall get roadmap --meta | jq -r .etag)
 cyall get roadmap -o roadmap.md
-echo "- Ship the docs" >> roadmap.md
+printf '\n- Ship the docs\n' >> roadmap.md
 cyall put roadmap roadmap.md --if-match "$etag"
 ```
 

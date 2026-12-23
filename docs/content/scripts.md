@@ -35,7 +35,7 @@ cyall ls scratch/ | tr '\n' '\0' | xargs -0 cyall rm -y
 
 ## JSON output
 
-Add `--json` to get a single JSON document on stdout: either the result, or an error object. It's on one line when piped, as here, and indented on a terminal.
+Add `--json` to get a single JSON document on stdout: either the result, or an error object. A result is on one line when piped, as here, and indented on a terminal. An error is always on one line.
 
 ```console
 $ cyall ls notes/ --json | cat

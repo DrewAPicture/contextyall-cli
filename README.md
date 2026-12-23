@@ -46,7 +46,7 @@ Tests run commands in-process against an in-memory fake of the API (`internal/fa
 
 ### Docs site
 
-The site is built from the Markdown in [`docs/content`](docs/content) by a small Go program in [`docs`](docs). Usage lines and flag tables come from the commands themselves, and the build fails on a broken link or a command with no page.
+The site is built from the Markdown in [`docs/content`](docs/content) by a small Go program in [`docs`](docs). Usage lines and flag tables come from the commands themselves, the build fails on a broken link, and a test fails if a command has no page.
 
 ```bash
 cd docs

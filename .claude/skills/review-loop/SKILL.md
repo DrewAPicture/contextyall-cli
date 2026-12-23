@@ -13,6 +13,7 @@ Release PRs (`release/x.y.z` branches in this repository, made by the `release` 
 
 1. **Start from a working PR.** CI (`.github/workflows/ci.yml`) runs `go vet` and the tests on Linux, macOS and Windows, gofmt and a build of every release target on Linux, plus `goreleaser check` and `shellcheck install.sh`. It must be green on the head before merging. Run the checks below by hand too, before pushing:
    - `gofmt -l .` (must print nothing), `go vet ./...`, `go test ./...`.
+   - `gofmt -l .`, `go vet ./...` and `go test ./...` in `docs/` too when the change touches it or a command's flags or help.
    - `GOOS=windows go vet ./...` and `GOOS=darwin go vet ./...` when the change touches files with build tags or OS-specific code (`internal/config/owner_*.go`, paths, terminals, the credential store).
    - `goreleaser check` if `.goreleaser.yaml` changed, and `goreleaser release --snapshot --clean` if the build, archive or cask settings changed. Delete `dist/` afterwards.
    - `shellcheck install.sh` if it changed. Test it against the snapshot's archives by swapping `fetch` for a local copy: a latest install, a pinned `CYALL_VERSION`, a tampered checksum (must refuse) and a cut-off download (`head -c 1500 install.sh | sh` must run nothing).

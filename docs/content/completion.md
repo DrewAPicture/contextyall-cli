@@ -1,6 +1,6 @@
 # cyall completion
 
-Print a script that adds tab completion to your shell. Commands, flags, profile names and your entry keys all complete.
+Print a script that adds tab completion to your shell. Commands, flags and your entry keys all complete, and so do profile names in commands such as `cyall profile use`.
 
 <!-- usage completion -->
 
