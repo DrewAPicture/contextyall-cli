@@ -49,6 +49,35 @@ func KeyPrefix(s string) string {
 	return "(not a valid key)"
 }
 
+// HasKeyText reports whether s contains the start of an API key.
+func HasKeyText(s string) bool { return strings.Contains(strings.ToLower(s), "cyall_") }
+
+var (
+	// longRun matches cyall_ and at least as many characters as a whole key
+	// has, in either format. It's longer than anything KeyPrefix returns.
+	longRun = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
+	// currentKey finds a current-format key inside a longer run.
+	currentKey = regexp.MustCompile(`cyall_[A-Za-z0-9]{16}_[1-9A-HJ-NP-Za-km-z]{43}`)
+	// innerCapital is a capital letter in the middle of a word.
+	innerCapital = regexp.MustCompile(`[a-z0-9][A-Z]`)
+)
+
+// RedactKeys hides any whole API key in s. Messages repeat what the user
+// typed, and that can be a key given in the wrong place. They also name
+// entries and files, such as the copy edit keeps, and those must stay
+// readable. A current-format key is known by its shape. Anything else that
+// long is taken for a key when its letters look random: at least three
+// capitals in the middle of words, which about 1 random legacy key in 70,000
+// lacks and names like cyall_cli_2026-12-23-PR-42-Release-notes don't have.
+func RedactKeys(s string) string {
+	return longRun.ReplaceAllStringFunc(s, func(m string) string {
+		if currentKey.MatchString(m) || len(innerCapital.FindAllString(m, 3)) == 3 {
+			return "cyall_…"
+		}
+		return m
+	})
+}
+
 // ErrNoCredentialStore means the OS has no usable credential store.
 var ErrNoCredentialStore = errors.New("no OS credential store is available")
 

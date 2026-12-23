@@ -54,6 +54,44 @@ func TestNormalizeHost(t *testing.T) {
 	}
 }
 
+// A key given as a server address is refused, and the error doesn't repeat it.
+func TestNormalizeHostRefusesKeys(t *testing.T) {
+	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	for _, h := range []string{key, `"` + key + `"`, "Bearer " + key, "export CYALL_KEY=" + key, "https://" + key, "https://x.example/" + key, strings.ToUpper(key), key[:20]} {
+		_, err := NormalizeHost(h)
+		if err == nil || !strings.Contains(err.Error(), "API key") {
+			t.Errorf("%s: %v", h, err)
+		} else if strings.Contains(strings.ToLower(err.Error()), "ab12cd34") {
+			t.Errorf("the error repeats the key: %v", err)
+		}
+	}
+}
+
+func TestRedactKeys(t *testing.T) {
+	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	legacy := "cyall_q7Rk-2ZtLmX0vB_nY4sHdW9cJf6PgTaE1uKiQo3SxMb"
+	// Named by its shape, however its letters fall.
+	plain := "cyall_aaaaaaaaaaaaaaaa_" + strings.Repeat("b", 43)
+	for in, want := range map[string]string{
+		`profile "` + key + `" and ` + legacy + ".": `profile "cyall_…" and cyall_….`,
+		plain:                       "cyall_…",
+		"notes_cyall_cli_" + key:    "notes_cyall_…",
+		key[:len(key)-1]:            "cyall_…",
+		KeyPrefix(key):              KeyPrefix(key),
+		KeyPrefix(legacy):           KeyPrefix(legacy),
+		"cyall_release_notes saved": "cyall_release_notes saved",
+		key + "-old":                "cyall_…",
+		legacy + "_old":             "cyall_…",
+		// A long entry name, as in the path of the copy edit keeps.
+		"/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt":      "/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt",
+		"/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt": "/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt",
+	} {
+		if got := RedactKeys(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestResolvePrecedence(t *testing.T) {
 	t.Setenv("CYALL_CONFIG_DIR", t.TempDir())
 	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {

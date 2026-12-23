@@ -112,7 +112,7 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 				}
 				// The answer shows as it's typed, and a host goes into requests
 				// and errors, so catch a key pasted one question early.
-				if strings.HasPrefix(strings.ToLower(h), "cyall_") {
+				if config.HasKeyText(h) {
 					return usageErr("that's an API key, not a server address. It wasn't sent anywhere, but it's on your screen, so clear it. Run cyall login again, press Enter at the Server question to use the address in brackets, then paste the key at the next one")
 				}
 				host = h
