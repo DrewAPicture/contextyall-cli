@@ -1,4 +1,4 @@
-module github.com/DrewAPicture/contextyall-cli
+module github.com/DrewAPicture/cyall-cli
 
 go 1.26.0
 

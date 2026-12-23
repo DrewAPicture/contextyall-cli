@@ -11,7 +11,7 @@ It runs on macOS, Linux and Windows as a single binary, works the same for peopl
 From source, with Go 1.26 or later:
 
 ```bash
-go install github.com/DrewAPicture/contextyall-cli/cmd/cyall@latest
+go install github.com/DrewAPicture/cyall-cli/cmd/cyall@latest
 ```
 
 Homebrew, an install script and Windows packages will follow with the first release.

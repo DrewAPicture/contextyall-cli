@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Agent-facing context for `contextyall-cli`: `cyall`, the command-line client for the ContextY'all `/v1` API, written in Go.
+Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the ContextY'all `/v1` API, written in Go.
 
 ## Layout
 

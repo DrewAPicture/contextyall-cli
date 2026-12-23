@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/DrewAPicture/contextyall-cli/internal/cli"
+	"github.com/DrewAPicture/cyall-cli/internal/cli"
 )
 
 // Set by the release build with -ldflags "-X main.version=...".
