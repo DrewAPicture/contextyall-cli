@@ -128,6 +128,9 @@ func Build(src, out, base string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	// An empty -out means the current folder; without this, clearOut would see
+	// a folder that doesn't exist and let the build write into it.
+	out = filepath.Clean(out)
 	if err := clearOut(out); err != nil {
 		return 0, err
 	}

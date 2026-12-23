@@ -110,6 +110,22 @@ func TestBuildKeepsOtherFolders(t *testing.T) {
 	}
 }
 
+// An empty -out, such as from an unset variable, must not write the site into
+// the source folder and mark it as a build that's safe to delete.
+func TestBuildRefusesEmptyOut(t *testing.T) {
+	src := t.TempDir()
+	if err := os.CopyFS(src, os.DirFS(".")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(src)
+	if _, err := Build(".", "", "/"); err == nil {
+		t.Error("built into the source folder")
+	}
+	if _, err := os.Stat(buildMarker); err == nil {
+		t.Error("the source folder is marked as a build")
+	}
+}
+
 func TestServeLikePages(t *testing.T) {
 	h := pagesHandler(build(t))
 	for path, want := range map[string]int{"/": 200, "/install": 200, "/install.md": 200, "/index.md": 200, "/nope": 404, "/../go.mod": 404} {
