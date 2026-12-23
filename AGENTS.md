@@ -14,7 +14,7 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 
 - **Run every PR into `main` through the review loop** (`.claude/skills/review-loop/SKILL.md`), including PRs you open yourself. Don't wait to be asked.
 - **Merge when it passes.** Once every step of the skill has passed (the step 1 checks, a clean `code-review` round on the final head, the `security-review` pass for security-sensitive PRs, bringing the head up to date with `main`, and green CI on that head), squash-merge the PR into `main` without asking. Stop and ask Drew instead for anything the skill lists under "Stop and ask Drew", or if GitHub refuses the merge.
-- Release PRs (`release/x.y.z`) skip the loop; see "Releasing".
+- Release PRs (a `release/x.y.z` branch in this repository, not a fork, that changes only `CHANGELOG.md`) skip the loop; see "Releasing". Any other PR goes through it, whatever its branch is called.
 
 ## Commands
 
@@ -34,6 +34,7 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 
 ## Releasing
 
-- A release is a `vX.Y.Z` tag on `main` (Go modules need the `v`). Pushing the tag runs `.github/workflows/release.yml`: tests, then GoReleaser (`.goreleaser.yaml`) builds six targets, creates the GitHub release (archives, `checksums.txt`, `install.sh`) and updates the cask in the Homebrew tap using the `HOMEBREW_TAP_TOKEN` secret. Don't push a release tag unless the maintainer asks.
+- Use the `release` skill (`.claude/skills/release/SKILL.md`): it opens a `release/x.y.z` PR into `main` that adds the version's `CHANGELOG.md` section, with the release notes in its body. Squash-merging it runs `.github/workflows/release.yml`, which checks the CHANGELOG matches, runs the tests, tags the merge commit `vx.y.z` (Go modules need the `v`), and runs GoReleaser (`.goreleaser.yaml`): six targets, the GitHub release (archives, `checksums.txt`, `install.sh`) and, for stable versions, the cask in the Homebrew tap via the `HOMEBREW_TAP_TOKEN` secret. Don't merge a release PR unless the maintainer means to ship it.
+- Pushing a `vx.y.z` tag on `main` by hand runs the same workflow, with notes generated from the commits. Don't push one unless the maintainer asks.
 - `install.sh` relies on the archive names (`cyall_<version>_<os>_<arch>.tar.gz`) and `checksums.txt`; change them together.
 - Run `goreleaser check` after editing `.goreleaser.yaml`; CI runs it too, plus `shellcheck install.sh`.

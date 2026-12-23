@@ -1,45 +1,167 @@
 name: Release
 
-# Pushing a vX.Y.Z tag on main builds every target with GoReleaser, creates
-# the GitHub release (archives, checksums.txt, install.sh) and updates the
-# Homebrew cask in DrewAPicture/homebrew-tap.
+# Ships a release of cyall. Two ways in:
+#
+# - Merging a release PR (release/x.y.z into main; see
+#   .claude/skills/release/SKILL.md). The job checks that CHANGELOG.md's top
+#   section names the same version, tags the merge commit vx.y.z, and
+#   publishes with the notes from between the markers in the PR body.
+# - Pushing a vx.y.z tag on main by hand. GoReleaser writes the notes from
+#   the commit list.
+#
+# Either way GoReleaser builds every target, creates the GitHub release
+# (archives, checksums.txt, install.sh) and, for a stable version, updates
+# the Homebrew cask in DrewAPicture/homebrew-tap. A tag pushed by this job
+# doesn't start the workflow again (GitHub doesn't trigger workflows from
+# GITHUB_TOKEN), so each release runs once.
 on:
+  pull_request:
+    types: [closed]
+    branches: [main]
   push:
     tags: ["v*.*.*"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
-  release:
+  # Tests run in their own job, with a read-only token and no secrets, so
+  # test code (and any dependency's code it runs) never shares a runner with
+  # the release credentials.
+  test:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'release/'))
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # create the release and upload its files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # GoReleaser needs the tags for the changelog
-      - name: Check the tag is on main
-        run: |
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "Tag $GITHUB_REF_NAME isn't on main; refusing to release it."
-            exit 1
-          fi
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+
+  release:
+    needs: test
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'release/'))
+    # A release branch must live in this repository: a fork's release/* PR
+    # never releases.
+    #
+    # Concurrency is on the job, not the workflow: every closed PR starts a
+    # run whose job is skipped, and a workflow-level group would let those
+    # cancel a release waiting its turn. Skipped jobs never join the group.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release and upload its files
+    env:
+      EVENT: ${{ github.event_name }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit for a release PR, the tagged commit for a tag.
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0 # GoReleaser needs the earlier tags for the changelog
+          # Keep the write token out of .git/config. Only the tag step and
+          # GoReleaser get a token, through their own env.
+          persist-credentials: false
+
+      - name: Work out the version
+        id: version
+        run: |
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+          if [ "$EVENT" = pull_request ]; then
+            version="${BRANCH#release/}"
+            if ! [[ "$version" =~ $semver ]]; then
+              echo "::error::Release branch $BRANCH doesn't name an x.y.z version." >&2
+              exit 1
+            fi
+            top="$(sed -n 's/^## \[\{0,1\}\([^] ]*\)\]\{0,1\}.*/\1/p' CHANGELOG.md | head -1)"
+            if [ "$top" != "$version" ]; then
+              echo "::error::CHANGELOG.md's top section is '$top', but the release branch says $version." >&2
+              exit 1
+            fi
+          else
+            version="${GITHUB_REF_NAME#v}"
+            if ! [[ "$version" =~ $semver ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME isn't vX.Y.Z." >&2
+              exit 1
+            fi
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::Tag $GITHUB_REF_NAME isn't on main; refusing to release it." >&2
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes from the PR
+        if: github.event_name == 'pull_request'
+        run: |
+          printf '%s\n' "$PR_BODY" | tr -d '\r' | awk '
+            /<!-- release-notes:end -->/ { keep = 0 }
+            keep { print }
+            /<!-- release-notes:start -->/ { keep = 1 }
+          ' > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::warning::No release notes between the markers in the PR body; GoReleaser will list the commits instead." >&2
+            rm "$RUNNER_TEMP/notes.md"
+          fi
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # No shared build cache in the job that holds the release secrets.
+          cache: false
+
+      - name: Tag the merge commit
+        if: github.event_name == 'pull_request'
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A re-run finds the tag already there; it must be on this commit.
+          if existing="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
+            if [ "$existing" != "$MERGE_SHA" ]; then
+              echo "::error::Tag $TAG already exists, on $existing, not $MERGE_SHA." >&2
+              exit 1
+            fi
+            echo "Tag $TAG is already on $MERGE_SHA."
+          else
+            # GoReleaser reads the local tag; the API call publishes it.
+            git tag "$TAG" "$MERGE_SHA"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$MERGE_SHA" --silent
+          fi
+
+      - name: Pick the GoReleaser arguments
+        id: args
+        run: |
+          args="release --clean"
+          if [ -f "$RUNNER_TEMP/notes.md" ]; then
+            args="$args --release-notes $RUNNER_TEMP/notes.md"
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.19.0 # exact: this binary gets the tap token
-          args: release --clean
+          args: ${{ steps.args.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
