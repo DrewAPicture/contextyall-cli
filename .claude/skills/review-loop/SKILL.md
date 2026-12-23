@@ -11,7 +11,7 @@ Release PRs (`release/x.y.z`, made by the `release` skill) are out of scope: the
 
 ## Steps
 
-1. **Start from a working PR.** CI (`.github/workflows/ci.yml`) runs gofmt, `go vet`, the tests and a cross-build on Linux, macOS and Windows, plus `goreleaser check` and `shellcheck install.sh`. It must be green on the head before merging. Run the checks below by hand too, before pushing:
+1. **Start from a working PR.** CI (`.github/workflows/ci.yml`) runs `go vet` and the tests on Linux, macOS and Windows, gofmt and a build of every release target on Linux, plus `goreleaser check` and `shellcheck install.sh`. It must be green on the head before merging. Run the checks below by hand too, before pushing:
    - `gofmt -l .` (must print nothing), `go vet ./...`, `go test ./...`.
    - `GOOS=windows go vet ./...` and `GOOS=darwin go vet ./...` when the change touches files with build tags or OS-specific code (`internal/config/owner_*.go`, paths, terminals, the credential store).
    - `goreleaser check` if `.goreleaser.yaml` changed, and `goreleaser release --snapshot --clean --skip=publish` if the build, archive or cask settings changed. Delete `dist/` afterwards.
