@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DrewAPicture/contextyall-cli/internal/api"
+	"github.com/DrewAPicture/cyall-cli/internal/api"
 	"github.com/spf13/cobra"
 )
 

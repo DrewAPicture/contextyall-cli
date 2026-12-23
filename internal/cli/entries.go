@@ -10,7 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/DrewAPicture/contextyall-cli/internal/api"
+	"github.com/DrewAPicture/cyall-cli/internal/api"
 	"github.com/spf13/cobra"
 )
 
