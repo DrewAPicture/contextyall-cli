@@ -8,7 +8,7 @@ Homebrew is the quickest way on macOS and Linux. There's also an install script,
 brew install drewapicture/tap/cyall
 ```
 
-Then add your API key. `cyall` asks for it:
+Then add your API key. `cyall` asks for your server first, then the key:
 
 ```bash
 cyall login

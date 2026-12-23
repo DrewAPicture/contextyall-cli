@@ -815,6 +815,25 @@ func TestLoginAsksAgainForKey(t *testing.T) {
 	}
 }
 
+// A key pasted at the Server question is refused without being sent or shown.
+func TestLoginKeyAtServerPrompt(t *testing.T) {
+	h := newHarness(t)
+	h.tty = true
+	requests := 0
+	h.http = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return nil, errors.New("unexpected request")
+	})}
+	h.stdin = rwKey + "\n"
+	r := h.run("login")
+	if r.code != ExitUsage || !strings.Contains(r.errOut, "not a server address") {
+		t.Fatalf("%d %s", r.code, r.errOut)
+	}
+	if requests != 0 || strings.Contains(r.out+r.errOut, rwKey) {
+		t.Fatalf("the key was used as a host (%d requests): %s", requests, r.errOut)
+	}
+}
+
 func TestLoginEmptyStdin(t *testing.T) {
 	h := newHarness(t)
 	for _, in := range []string{"", "\n"} {

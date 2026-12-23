@@ -128,10 +128,13 @@ func Build(src, out, base string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := os.RemoveAll(out); err != nil {
+	if err := clearOut(out); err != nil {
 		return 0, err
 	}
 	if err := os.MkdirAll(filepath.Join(out, "assets"), 0o755); err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(filepath.Join(out, buildMarker), nil, 0o644); err != nil {
 		return 0, err
 	}
 	version, err := copyAssets(filepath.Join(src, "assets"), filepath.Join(out, "assets"))
@@ -171,6 +174,28 @@ func Build(src, out, base string) (int, error) {
 		return 0, err
 	}
 	return len(ordered), os.WriteFile(filepath.Join(out, "search.json"), idx, 0o644)
+}
+
+// buildMarker is a file in every built site, so a later build knows the
+// folder is safe to replace.
+const buildMarker = ".cyall-docs-build"
+
+// clearOut removes an earlier build. It refuses a folder that holds anything
+// else, so a mistyped -out can't delete someone's files.
+func clearOut(out string) error {
+	files, err := os.ReadDir(out)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(files) > 0 {
+		if _, err := os.Stat(filepath.Join(out, buildMarker)); err != nil {
+			return fmt.Errorf("%s isn't empty and isn't an earlier build of this site: delete it yourself, or pick another -out", out)
+		}
+	}
+	return os.RemoveAll(out)
 }
 
 // copyAssets copies every asset and returns a short hash of them all.

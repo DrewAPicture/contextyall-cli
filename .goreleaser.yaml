@@ -78,7 +78,8 @@ homebrew_casks:
     caveats: |
       To add your API key, run:
         cyall login
-      It asks for the key; paste it and press Enter.
+      It asks for your server first: press Enter for the one in brackets, or
+      type your own. Then paste your key and press Enter.
     commit_author:
       name: cyall release bot
       email: noreply@github.com

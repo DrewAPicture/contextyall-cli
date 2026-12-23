@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	out := flag.String("out", "_site", "folder to write the site to")
+	out := flag.String("out", "_site", "folder to write the site to; must be new, empty or an earlier build, which is replaced")
 	base := flag.String("base-url", "https://drewapicture.github.io/cyall-cli/", "the site's public address")
 	serve := flag.String("serve", "", "after building, serve the site on this address, such as :8080")
 	flag.Parse()

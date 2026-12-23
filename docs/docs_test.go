@@ -91,6 +91,25 @@ func TestBrokenLinksFail(t *testing.T) {
 	}
 }
 
+// A build replaces an earlier build, but never a folder of anything else.
+func TestBuildKeepsOtherFolders(t *testing.T) {
+	out := build(t)
+	if _, err := Build(".", out, "/"); err != nil {
+		t.Fatalf("building over an earlier build: %v", err)
+	}
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "mine.md")
+	if err := os.WriteFile(mine, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(".", dir, "/"); err == nil {
+		t.Error("built over a folder that isn't a build")
+	}
+	if read(t, mine) != "keep" {
+		t.Error("the file in it changed")
+	}
+}
+
 func TestServeLikePages(t *testing.T) {
 	h := pagesHandler(build(t))
 	for path, want := range map[string]int{"/": 200, "/install": 200, "/install.md": 200, "/index.md": 200, "/nope": 404, "/../go.mod": 404} {
