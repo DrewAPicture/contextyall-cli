@@ -10,10 +10,16 @@ Agent-facing context for `cyall-cli`: `cyall`, the command-line client for the C
 - `internal/cli/`: the commands (cobra). `App` holds every outside dependency (stdio, TTY flags, HTTP client, editor), so tests run commands in-process.
 - `internal/fakeserver/`: an in-memory stand-in for the API that tests run against. Keep its status codes, error codes, ETags and pagination in step with the server.
 
+## Pull requests
+
+- **Run every PR into `main` through the review loop** (`.claude/skills/review-loop/SKILL.md`), including PRs you open yourself. Don't wait to be asked.
+- **Merge when it passes.** Once every step of the skill has passed (the step 1 checks, a clean `code-review` round on the final head, the `security-review` pass for security-sensitive PRs, bringing the head up to date with `main`, and green CI on that head), squash-merge the PR into `main` without asking. Stop and ask Drew instead for anything the skill lists under "Stop and ask Drew", or if GitHub refuses the merge.
+- Release PRs (`release/x.y.z`) skip the loop; see "Releasing".
+
 ## Commands
 
 - `go test ./...` runs everything. Tests use `keyring.MockInit()` and `CYALL_CONFIG_DIR`, so they never touch the real credential store or config.
-- `go vet ./...` and `gofmt -l .` (must print nothing) run in CI on Linux, macOS and Windows.
+- `go vet ./...` runs in CI on Linux, macOS and Windows, and `gofmt -l .` (must print nothing) on Linux.
 - `go build -o cyall ./cmd/cyall` builds a local binary.
 
 ## Rules
