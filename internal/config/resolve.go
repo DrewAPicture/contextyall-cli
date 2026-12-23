@@ -57,8 +57,18 @@ func HasKeyText(s string) bool { return strings.Contains(strings.ToLower(s), "cy
 var fullKey = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
 
 // RedactKeys hides any whole API key in s. Messages repeat what the user
-// typed, and that can be a key given in the wrong place.
-func RedactKeys(s string) string { return fullKey.ReplaceAllString(s, "cyall_…") }
+// typed, and that can be a key given in the wrong place. They also name
+// entries and files, such as the copy edit keeps, and those must stay
+// readable: a match with no capital letter is a name, since a key's 43 random
+// characters all but always have one.
+func RedactKeys(s string) string {
+	return fullKey.ReplaceAllStringFunc(s, func(m string) string {
+		if m == strings.ToLower(m) {
+			return m
+		}
+		return "cyall_…"
+	})
+}
 
 // ErrNoCredentialStore means the OS has no usable credential store.
 var ErrNoCredentialStore = errors.New("no OS credential store is available")

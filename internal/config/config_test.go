@@ -75,6 +75,10 @@ func TestRedactKeys(t *testing.T) {
 		KeyPrefix(key):              KeyPrefix(key),
 		KeyPrefix(legacy):           KeyPrefix(legacy),
 		"cyall_release_notes saved": "cyall_release_notes saved",
+		key + "-old":                "cyall_…",
+		legacy + "_old":             "cyall_…",
+		// A long entry name, as in the path of the copy edit keeps.
+		"/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt": "/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt",
 	} {
 		if got := RedactKeys(in); got != want {
 			t.Errorf("%s: got %s, want %s", in, got, want)
