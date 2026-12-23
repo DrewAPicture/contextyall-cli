@@ -24,15 +24,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   release:
     if: >-
       github.event_name == 'push' ||
       (github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/'))
+    # On the job, not the workflow: every closed PR starts a run whose job is
+    # skipped, and a workflow-level group would let those cancel a release
+    # waiting its turn. Skipped jobs never join the group.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the tag, create the release and upload its files

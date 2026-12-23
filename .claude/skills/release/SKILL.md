@@ -90,7 +90,7 @@ Only merge the release PR when the user means to ship. "Cut a release" means ope
 
 8. **Squash-merge it** (`gh api -X PUT repos/DrewAPicture/cyall-cli/pulls/<N>/merge -f merge_method=squash`). Never bypass branch protection; if GitHub refuses, ask the user.
 
-9. **Check that it shipped.** Find the run with `gh api "repos/DrewAPicture/cyall-cli/actions/runs?per_page=5" --jq '.workflow_runs[] | [.name, .event, .head_branch, .status, .conclusion, .html_url] | @tsv'`. "Release" should succeed on the `pull_request` event. Report the release link (`https://github.com/DrewAPicture/cyall-cli/releases/tag/v<new-version>`) and the install line (`brew install drewapicture/tap/cyall`).
+9. **Check that it shipped.** Find the run with `gh api "repos/DrewAPicture/cyall-cli/actions/runs?per_page=5" --jq '.workflow_runs[] | [.name, .event, .head_branch, .status, .conclusion, .html_url] | @tsv'`. Every closed PR starts a "Release" run that's skipped; the one to look at has the release branch as its `head_branch` and should succeed. Report the release link (`https://github.com/DrewAPicture/cyall-cli/releases/tag/v<new-version>`) and the install line (`brew install drewapicture/tap/cyall`).
 
 ## If something goes wrong
 
