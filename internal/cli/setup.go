@@ -34,6 +34,35 @@ func scopesText(scopes []string) string {
 	return "no permissions"
 }
 
+const notAKey = "that doesn't look like a ContextY'all API key (it should start with cyall_)"
+
+// askKey asks for an API key without echo. Nothing shows as it's pasted, so
+// a paste that didn't take is easy to miss: ask again, twice at most, rather
+// than making the user start over.
+func (a *App) askKey() (string, error) {
+	const tries = 3
+	for i := 1; ; i++ {
+		fmt.Fprint(a.Err, "API key (input hidden): ")
+		k, err := a.ReadSecret()
+		if err != nil {
+			return "", err
+		}
+		key := strings.TrimSpace(k)
+		if config.ValidKey(key) {
+			return key, nil
+		}
+		problem := notAKey
+		if key == "" {
+			problem = "no key was entered"
+		}
+		if i == tries {
+			return "", usageErr(problem)
+		}
+		// Not infof: --quiet must not hide why it's asking again.
+		fmt.Fprintf(a.Err, "%s. Paste it again, then press Enter.\n", strings.ToUpper(problem[:1])+problem[1:])
+	}
+}
+
 func newLoginCmd(a *App) *cobra.Command {
 	var keyStdin, noSwitch bool
 	cmd := &cobra.Command{
@@ -41,7 +70,8 @@ func newLoginCmd(a *App) *cobra.Command {
 		Short: "Save an API key as a profile",
 		Long: `Check an API key with the server and save it as a profile.
 
-login asks for the server and the key, which is read without echo. The server
+login asks for the server and the key. Paste the key and press Enter: it is
+read without echo, so nothing shows as you paste. The server
 defaults to the host of the profile --profile names, if it exists, else
 ` + DefaultHost + `; --host or CYALL_HOST answer the question. With
 --key-stdin there is no question, so pass --host or set CYALL_HOST unless
@@ -102,18 +132,18 @@ login can't save a key: set CYALL_HOST, CYALL_PROJECT and CYALL_KEY instead.`,
 					return err
 				}
 				key = strings.TrimSpace(string(b))
+				if key == "" {
+					return usageErr("no key came in on stdin: the command or clipboard it was piped from was empty. Run cyall login without --key-stdin to be asked for the key instead")
+				}
+				if !config.ValidKey(key) {
+					return usageErr(notAKey + ". Run cyall login without --key-stdin to be asked for the key instead")
+				}
 			case a.Interactive():
-				fmt.Fprint(a.Err, "API key (input hidden): ")
-				k, err := a.ReadSecret()
-				if err != nil {
+				if key, err = a.askKey(); err != nil {
 					return err
 				}
-				key = strings.TrimSpace(k)
 			default:
 				return argsErr(cmd, "no terminal to ask for the key: pipe it in with --key-stdin")
-			}
-			if !config.ValidKey(key) {
-				return usageErr("that doesn't look like a ContextY'all API key (it should start with cyall_)")
 			}
 
 			c := a.newClient(host, "", key)

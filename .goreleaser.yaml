@@ -67,13 +67,18 @@ homebrew_casks:
     binaries: [cyall]
     # Prereleases don't update the cask.
     skip_upload: auto
-    homepage: https://github.com/DrewAPicture/cyall-cli
+    homepage: https://drewapicture.github.io/cyall-cli/
     description: Command-line client for the ContextY'all context store
     repository:
       owner: DrewAPicture
       name: homebrew-tap
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # Homebrew prints this after an install.
+    caveats: |
+      To add your API key, run:
+        cyall login
+      It asks for the key; paste it and press Enter.
     commit_author:
       name: cyall release bot
       email: noreply@github.com

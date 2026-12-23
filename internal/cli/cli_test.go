@@ -33,6 +33,8 @@ type harness struct {
 	in     io.Reader    // if set, used as stdin instead of stdin
 	http   *http.Client // if set, used instead of the fake server's client
 	editor func(path string) error
+	// secrets are the answers to hidden prompts, in order; then rwKey.
+	secrets []string
 }
 
 func newHarness(t *testing.T) *harness {
@@ -77,6 +79,11 @@ func (h *harness) run(args ...string) result {
 		HTTP:      client,
 		RunEditor: h.editor,
 		ReadSecret: func() (string, error) {
+			if len(h.secrets) > 0 {
+				k := h.secrets[0]
+				h.secrets = h.secrets[1:]
+				return k, nil
+			}
 			return rwKey, nil
 		},
 	}
@@ -787,6 +794,35 @@ func TestLoginTimeoutExcludesPrompt(t *testing.T) {
 	r := h.run("login", "--host", h.srv.URL, "--timeout", "200ms")
 	if r.code != 0 {
 		t.Fatalf("slow project key answer: %d %s", r.code, r.errOut)
+	}
+}
+
+// A paste that didn't take is asked for again instead of ending login.
+func TestLoginAsksAgainForKey(t *testing.T) {
+	h := newHarness(t)
+	h.tty = true
+	h.secrets = []string{"", "ls -la", "  " + rwKey + "\n"}
+	r := h.run("login", "--host", h.srv.URL)
+	if r.code != 0 || !strings.Contains(r.errOut, "No key was entered") || !strings.Contains(r.errOut, "should start with cyall_") {
+		t.Fatalf("third try: %d %s", r.code, r.errOut)
+	}
+	if strings.Contains(r.errOut, "ls -la") {
+		t.Fatalf("a rejected answer was printed: %s", r.errOut)
+	}
+	h.secrets = []string{"", "", ""}
+	if r := h.run("login", "--host", h.srv.URL); r.code != ExitUsage || strings.Count(r.errOut, "API key (input hidden)") != 3 {
+		t.Fatalf("three empty answers: %d %s", r.code, r.errOut)
+	}
+}
+
+func TestLoginEmptyStdin(t *testing.T) {
+	h := newHarness(t)
+	for _, in := range []string{"", "\n"} {
+		h.stdin = in
+		r := h.run("login", "--key-stdin", "--host", h.srv.URL)
+		if r.code != ExitUsage || !strings.Contains(r.errOut, "without --key-stdin") {
+			t.Fatalf("stdin %q: %d %s", in, r.code, r.errOut)
+		}
 	}
 }
 
