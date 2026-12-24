@@ -20,7 +20,7 @@ jq -c '{id, status}' run.json | cyall upsert runs --match id
 
 ## How an item is matched
 
-The item is a JSON object. `--match` names the field that identifies it, and the item must have that field, as a non-empty string or a whole number.
+The item is a JSON object. `--match` names the field that identifies it, and the item must have that field, as a non-empty string or a whole number. Send numeric ids of 16 digits or more as strings.
 
 - **An item in the array has the same value there:** it gets the fields you send, and keeps its others. If several items have that value, only the first one changes.
 - **No item does:** yours is added at the end.
@@ -66,6 +66,6 @@ $ cyall upsert contacts ada.json --match email --json | cat
 
 ## When it's refused
 
-An entry that isn't a JSON array is left alone, and `upsert` exits with code 1. If the array would go over the server's size limit, nothing is stored and the exit code is 7.
+An entry that isn't a JSON array is left alone, and `upsert` exits with code 1. That includes a list stored as text: `cyall put` needs `--json-body` to store JSON from `--value` or stdin. If the array would go over the server's size limit, nothing is stored and the exit code is 7.
 
 A key with only write access is enough, since `upsert` never reads the array back. That key can still find out whether a value is in the array, because `upsert` says whether the item was new. If a public form runs it, don't show visitors its output.

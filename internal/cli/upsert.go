@@ -142,9 +142,9 @@ func upsertErr(err error, key, match string) error {
 		// An upsert creates a missing entry, so the entry isn't what's missing.
 		x.Msg = "the server doesn't know this request: the key belongs to another project, or the server is too old for upserts (ContextY'all 1.2.0 or older)"
 	case "not_an_array":
-		x.Msg = key + " doesn't hold a JSON array, so there's nothing to upsert into"
+		x.Msg = key + " isn't a JSON array: upsert needs a list stored with a JSON content type"
 	case "invalid_upsert":
-		x.Msg = fmt.Sprintf("the server refused the item: %q must be a non-empty string or a whole number", match)
+		x.Msg = fmt.Sprintf("the server refused the item: %q must be a non-empty string or a whole number (send ids of 16 digits or more as strings)", match)
 	case "entry_too_large":
 		x.Msg = key + " would be larger than the server allows"
 	}

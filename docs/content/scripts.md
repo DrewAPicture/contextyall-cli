@@ -25,7 +25,7 @@ git log -5 --oneline | cyall put notes/recent-commits
 cyall get config | jq .owner
 ```
 
-`upsert` reads stdin too. It adds one item to a JSON array, or updates the item with the same `id`, and several jobs can do it at once:
+[`upsert`](upsert.md) reads stdin too. It needs `cyall` newer than 0.1.0 and a ContextY'all server newer than 1.2.0. It adds one item to a JSON array, or updates the item with the same `id`, and several jobs can do it at once:
 
 ```bash
 jq -c '{id, status}' run.json | cyall upsert runs --match id

@@ -4,6 +4,7 @@
 package fakeserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -319,6 +320,10 @@ func (s *Server) upsert(w http.ResponseWriter, r *http.Request, project, key str
 		errJSON(w, 400, "invalid_json")
 		return
 	}
+	if r.Header.Get("If-None-Match") != "" {
+		errJSON(w, 400, "invalid_if_none_match")
+		return
+	}
 	var req struct {
 		Upsert struct {
 			Match       string                     `json:"match"`
@@ -326,7 +331,9 @@ func (s *Server) upsert(w http.ResponseWriter, r *http.Request, project, key str
 			SetOnInsert map[string]json.RawMessage `json:"setOnInsert"`
 		} `json:"upsert"`
 	}
-	err := json.Unmarshal(body, &req)
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&req)
 	u := req.Upsert
 	want, ok := matchValue(u.Set[u.Match])
 	if err != nil || !ok {

@@ -73,8 +73,8 @@ func TestUpsertErrors(t *testing.T) {
 		{[]string{"upsert", "list", "--match", "email", "--value", item}, ExitUsage, `no "email" field`},
 		{[]string{"upsert", "list", "--match", "id", "--value", item, "--on-insert", "1"}, ExitUsage, "--on-insert must be a JSON object"},
 		{[]string{"upsert", "list", "--match", "id", "--value", `{"id":""}`}, ExitUsage, "non-empty string or a whole number"},
-		{[]string{"upsert", "text", "--match", "id", "--value", item}, ExitFailure, "doesn't hold a JSON array"},
-		{[]string{"upsert", "object", "--match", "id", "--value", item}, ExitFailure, "doesn't hold a JSON array"},
+		{[]string{"upsert", "text", "--match", "id", "--value", item}, ExitFailure, "isn't a JSON array"},
+		{[]string{"upsert", "object", "--match", "id", "--value", item}, ExitFailure, "isn't a JSON array"},
 		{[]string{"upsert", "list", "--match", "id", "--value", item, "--if-match", `"1-v1"`}, ExitConflict, "changed by someone else"},
 	} {
 		if r := h.run(c.args...); r.code != c.code || !strings.Contains(r.errOut, c.msg) {
