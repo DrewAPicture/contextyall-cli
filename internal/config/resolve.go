@@ -14,19 +14,14 @@ import (
 const KeyringService = "cyall"
 
 var (
-	// cyall_<16-character public id>_<43 base58 characters>: keys issued by
-	// the admin API (server 1.1.0 and later).
+	// cyall_<16-character public id>_<43 base58 characters>.
 	keyFormat = regexp.MustCompile(`^cyall_([A-Za-z0-9]{16})_[1-9A-HJ-NP-Za-km-z]{43}$`)
-	// cyall_<43 base64url characters>: keys from before public ids. They
-	// still work on every server.
-	legacyKeyFormat = regexp.MustCompile(`^cyall_[A-Za-z0-9_-]{43}$`)
 )
 
-// ValidKey reports whether s looks like a ContextY'all API key, in either
-// the current or the legacy format.
-func ValidKey(s string) bool { return keyFormat.MatchString(s) || legacyKeyFormat.MatchString(s) }
+// ValidKey reports whether s looks like a ContextY'all API key.
+func ValidKey(s string) bool { return keyFormat.MatchString(s) }
 
-// PublicID returns the public id a current-format key carries, or "".
+// PublicID returns the public id a key carries, or "".
 func PublicID(s string) string {
 	if m := keyFormat.FindStringSubmatch(s); m != nil {
 		return m[1]
@@ -34,17 +29,13 @@ func PublicID(s string) string {
 	return ""
 }
 
-// KeyPrefix is the part of a key that's safe to show. For a current-format
-// key that's "cyall_" and its public id, which the admin API also lists; for
-// a legacy key, its first 12 characters. Anything that isn't a valid key
+// KeyPrefix is the part of a key that's safe to show: "cyall_" and its
+// public id, which the admin API also lists. Anything that isn't a valid key
 // (a mistyped CYALL_KEY, say) is never shown at all, since it might be a
 // short secret of some other kind.
 func KeyPrefix(s string) string {
 	if id := PublicID(s); id != "" {
 		return "cyall_" + id + "_…"
-	}
-	if legacyKeyFormat.MatchString(s) {
-		return s[:12] + "…"
 	}
 	return "(not a valid key)"
 }
@@ -53,10 +44,10 @@ func KeyPrefix(s string) string {
 func HasKeyText(s string) bool { return strings.Contains(strings.ToLower(s), "cyall_") }
 
 var (
-	// longRun matches cyall_ and at least as many characters as a whole key
-	// has, in either format. It's longer than anything KeyPrefix returns.
+	// longRun matches cyall_ and 43 or more key-like characters. It's longer
+	// than anything KeyPrefix returns.
 	longRun = regexp.MustCompile(`cyall_[A-Za-z0-9_-]{43,}`)
-	// currentKey finds a current-format key inside a longer run.
+	// currentKey finds a key inside a longer run.
 	currentKey = regexp.MustCompile(`cyall_[A-Za-z0-9]{16}_[1-9A-HJ-NP-Za-km-z]{43}`)
 	// innerCapital is a capital letter in the middle of a word.
 	innerCapital = regexp.MustCompile(`[a-z0-9][A-Z]`)
@@ -65,10 +56,10 @@ var (
 // RedactKeys hides any whole API key in s. Messages repeat what the user
 // typed, and that can be a key given in the wrong place. They also name
 // entries and files, such as the copy edit keeps, and those must stay
-// readable. A current-format key is known by its shape. Anything else that
-// long is taken for a key when its letters look random: at least three
-// capitals in the middle of words, which about 1 random legacy key in 70,000
-// lacks and names like cyall_cli_2026-12-23-PR-42-Release-notes don't have.
+// readable. A key is known by its shape. Anything else that long (a key
+// mistyped or pasted with extra characters, say) is taken for a secret when
+// its letters look random: at least three capitals in the middle of words,
+// which names like cyall_cli_2026-12-23-PR-42-Release-notes don't have.
 func RedactKeys(s string) string {
 	return longRun.ReplaceAllStringFunc(s, func(m string) string {
 		if currentKey.MatchString(m) || len(innerCapital.FindAllString(m, 3)) == 3 {

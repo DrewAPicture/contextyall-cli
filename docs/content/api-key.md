@@ -33,7 +33,7 @@ The key goes in your system's credential store, never in a file:
 | Windows | Credential Manager |
 | Linux | Secret Service (GNOME Keyring or KWallet) |
 
-`cyall` never prints a key in full. Where it needs to name one, it shows only the key's public id, such as `cyall_Ab12Cd34Ef56Gh78_…`. An older key has no public id, so `cyall` shows its first 12 characters instead. Six of those are part of the secret, so leave them out of anything you post in public.
+`cyall` never prints a key in full. Where it needs to name one, it shows only the key's public id, such as `cyall_Ab12Cd34Ef56Gh78_…`.
 
 ## Use a password manager
 
