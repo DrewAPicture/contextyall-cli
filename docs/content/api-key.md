@@ -6,6 +6,8 @@ Run `cyall login` and paste your key when it asks. You do this once for each pro
 
 Each API key belongs to one project. The person who runs your ContextY'all server creates keys and decides whether each one can read, write or both. A key starts with `cyall_` and is shown in full only when it's created, so keep a copy in your password manager.
 
+No account yet? [Join the beta waitlist](waitlist.md) with `cyall waitlist`.
+
 ## Log in
 
 ```console

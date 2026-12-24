@@ -67,7 +67,7 @@ key). Keys are kept in your OS credential store, never in a file.`,
 		c.GroupID = groupEntries
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{newLoginCmd(a), newLogoutCmd(a), newProfileCmd(a), newStatusCmd(a)} {
+	for _, c := range []*cobra.Command{newLoginCmd(a), newLogoutCmd(a), newProfileCmd(a), newStatusCmd(a), newWaitlistCmd(a)} {
 		c.GroupID = groupSetup
 		root.AddCommand(c)
 	}
@@ -161,6 +161,9 @@ func Execute(a *App, args []string) int {
 			}
 			if ee.API.CurrentVersion != nil {
 				out["currentVersion"] = *ee.API.CurrentVersion
+			}
+			if len(ee.API.Fields) > 0 {
+				out["fields"] = ee.API.Fields
 			}
 		}
 		_ = json.NewEncoder(a.Out).Encode(out)
