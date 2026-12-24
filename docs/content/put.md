@@ -45,6 +45,10 @@ A key can be up to 255 characters long. Use slashes to group entries, as in `prs
 - one with a `.` or `..` part
 - one that ends with a space or contains a control character
 
+## Change part of an entry
+
+`put` replaces the whole body. To add or update one item of a JSON array, use [`cyall upsert`](upsert.md). For any other change, use [`cyall edit`](edit.md), or [read, change and write back](conflicts.md#update-from-a-script).
+
 ## Version checks
 
 `--create` and `--if-match` exit with code 5 instead of overwriting. See [Avoid overwriting changes](conflicts.md).

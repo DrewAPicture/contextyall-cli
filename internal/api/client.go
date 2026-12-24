@@ -264,6 +264,43 @@ func (c *Client) Put(ctx context.Context, key string, body []byte, contentType s
 	return &m, resp.StatusCode == http.StatusCreated, nil
 }
 
+// Upsert is one item to add to a JSON array entry, or to merge into the item
+// with the same value in the Match field.
+type Upsert struct {
+	Match       string          `json:"match"`
+	Set         json.RawMessage `json:"set"`                   // a JSON object holding Match
+	SetOnInsert json.RawMessage `json:"setOnInsert,omitempty"` // fields for a new item only
+}
+
+// UpsertResult is the entry's metadata after an upsert.
+type UpsertResult struct {
+	Meta
+	Inserted bool `json:"inserted"` // the item was new
+}
+
+// Upsert applies u to the entry, guarded by ifMatch when it isn't empty.
+// created is true when the entry itself was new.
+func (c *Client) Upsert(ctx context.Context, key string, u Upsert, ifMatch string) (res *UpsertResult, created bool, err error) {
+	body, err := json.Marshal(map[string]Upsert{"upsert": u})
+	if err != nil {
+		return nil, false, err
+	}
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	if ifMatch != "" {
+		h.Set("If-Match", ifMatch)
+	}
+	resp, data, err := c.do(ctx, http.MethodPatch, c.projectURL("/entries/"+EntryPath(key)), body, h)
+	if err != nil {
+		return nil, false, err
+	}
+	var r UpsertResult
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, false, fmt.Errorf("unexpected response for %s: %w", key, err)
+	}
+	return &r, resp.StatusCode == http.StatusCreated, nil
+}
+
 // Delete deletes an entry, guarded by ifMatch when it isn't empty.
 func (c *Client) Delete(ctx context.Context, key, ifMatch string) error {
 	h := http.Header{}

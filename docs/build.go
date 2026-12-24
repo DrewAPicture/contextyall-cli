@@ -31,7 +31,7 @@ type group struct {
 var menu = []group{
 	{"Getting started", []string{"index", "install", "api-key"}},
 	{"Guides", []string{"profiles", "conflicts", "scripts"}},
-	{"Entry commands", []string{"get", "put", "edit", "ls", "rm"}},
+	{"Entry commands", []string{"get", "put", "upsert", "edit", "ls", "rm"}},
 	{"Setup commands", []string{"login", "logout", "profile", "status", "completion", "version"}},
 	{"Reference", []string{"configuration", "exit-codes", "troubleshooting"}},
 }

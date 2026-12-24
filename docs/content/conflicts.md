@@ -49,6 +49,14 @@ The ETag includes its double quotes, so keep them when you type one by hand: `--
 
 If someone changed the entry in between, `put` stores nothing and exits with code 5. Start again from step 1.
 
+## Add to a list
+
+For an entry that holds a JSON array, [`cyall upsert`](upsert.md) adds or updates one item in a single step. Upserts sent at the same time never undo each other, so you don't need an ETag:
+
+```bash
+cyall upsert deploys deploy.json --match id
+```
+
 ## Create only once
 
 `--create` writes an entry only if its key doesn't exist yet. If it does, `put` exits with code 5.
