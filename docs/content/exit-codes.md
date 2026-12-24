@@ -7,7 +7,7 @@ Every command ends with one of these codes. They're stable, so scripts can rely 
 | 0 | Success | |
 | 1 | Other error | Anything not listed below, such as an `upsert` into an entry that isn't a JSON array (HTTP 409). |
 | 2 | Bad usage or input | A wrong flag, invalid JSON, or HTTP 400 or 415. |
-| 3 | Not found | No entry has that key (HTTP 404). |
+| 3 | Not found | No entry has that key, or the API key belongs to another project (HTTP 404). For `upsert`, the server may be too old. |
 | 4 | Not authorised | No key is set, or the server refused it (HTTP 401 or 403). |
 | 5 | Conflict | Someone else changed the entry, or `--create` found one (HTTP 412). |
 | 6 | Server or network error | HTTP 5xx, a timeout, or a DNS or TLS failure. |

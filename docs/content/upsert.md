@@ -49,7 +49,7 @@ If a field is in both, the item's own value is used.
 
 ## Several writers at once
 
-The server applies upserts one at a time, so two sent together are both kept. Sending the same one again doesn't add a second item, so it's safe to retry.
+The server applies upserts one at a time, so two sent together are both kept. Sending the same one again doesn't add a second item, so it's safe to retry without `--if-match`.
 
 `--if-match` is there for when the change should only apply to a version you've read. If the entry has changed since, `upsert` exits with code 5. See [Avoid overwriting changes](conflicts.md).
 
@@ -66,4 +66,4 @@ $ cyall upsert contacts ada.json --match email --json | cat
 
 An entry that isn't a JSON array is left alone, and `upsert` exits with code 1. If the array would go over the server's size limit, nothing is stored and the exit code is 7.
 
-A key with only write access is enough, since `upsert` never reads the array back.
+A key with only write access is enough, since `upsert` never reads the array back. That key can still find out whether a value is in the array, because `upsert` says whether the item was new. If a public form runs it, don't show visitors its output.
