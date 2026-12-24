@@ -10,21 +10,19 @@ import (
 )
 
 func TestValidKey(t *testing.T) {
-	good := "cyall_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_Q"
-	if !ValidKey(good) {
-		t.Fatal("good key rejected")
+	cur := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
+	if !ValidKey(cur) || PublicID(cur) != "Ab12Cd34Ef56Gh78" || KeyPrefix(cur) != "cyall_Ab12Cd34Ef56Gh78_…" {
+		t.Errorf("current format: valid=%v id=%q prefix=%q", ValidKey(cur), PublicID(cur), KeyPrefix(cur))
 	}
-	for _, k := range []string{"", "cyall_short", good + "x", "CYALL_" + good[6:], good[:48] + "!", " " + good} {
+	for _, k := range []string{"", "cyall_short", cur + "x", "CYALL_" + cur[6:], cur[:60] + "!", " " + cur} {
 		if ValidKey(k) {
 			t.Errorf("accepted %q", k)
 		}
 	}
-	if KeyPrefix(good) != "cyall_abcdef…" || PublicID(good) != "" {
-		t.Errorf("legacy prefix %q", KeyPrefix(good))
-	}
-	cur := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
-	if !ValidKey(cur) || PublicID(cur) != "Ab12Cd34Ef56Gh78" || KeyPrefix(cur) != "cyall_Ab12Cd34Ef56Gh78_…" {
-		t.Errorf("current format: valid=%v id=%q prefix=%q", ValidKey(cur), PublicID(cur), KeyPrefix(cur))
+	// The old format, with no public id, isn't a key any more and is never shown.
+	old := "cyall_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123-_Q"
+	if ValidKey(old) || PublicID(old) != "" || KeyPrefix(old) != "(not a valid key)" {
+		t.Errorf("old format: valid=%v prefix=%q", ValidKey(old), KeyPrefix(old))
 	}
 	for _, k := range []string{"hunter2", "cyall_short", "sk-0123456789abcdef"} {
 		if KeyPrefix(k) != "(not a valid key)" {
@@ -69,19 +67,18 @@ func TestNormalizeHostRefusesKeys(t *testing.T) {
 
 func TestRedactKeys(t *testing.T) {
 	key := "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij"
-	legacy := "cyall_q7Rk-2ZtLmX0vB_nY4sHdW9cJf6PgTaE1uKiQo3SxMb"
+	random := "cyall_q7Rk-2ZtLmX0vB_nY4sHdW9cJf6PgTaE1uKiQo3SxMb"
 	// Named by its shape, however its letters fall.
 	plain := "cyall_aaaaaaaaaaaaaaaa_" + strings.Repeat("b", 43)
 	for in, want := range map[string]string{
-		`profile "` + key + `" and ` + legacy + ".": `profile "cyall_…" and cyall_….`,
+		`profile "` + key + `" and ` + random + ".": `profile "cyall_…" and cyall_….`,
 		plain:                       "cyall_…",
 		"notes_cyall_cli_" + key:    "notes_cyall_…",
 		key[:len(key)-1]:            "cyall_…",
 		KeyPrefix(key):              KeyPrefix(key),
-		KeyPrefix(legacy):           KeyPrefix(legacy),
 		"cyall_release_notes saved": "cyall_release_notes saved",
 		key + "-old":                "cyall_…",
-		legacy + "_old":             "cyall_…",
+		random + "_old":             "cyall_…",
 		// A long entry name, as in the path of the copy edit keeps.
 		"/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt":      "/tmp/cyall-edit-1/notes_cyall_cli_2026-12-23-release-planning-and-followups.txt",
 		"/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt": "/tmp/cyall-edit-1/docs_cyall_cli_2026-12-23-PR-42-Release-planning-and-followups.txt",
@@ -183,7 +180,7 @@ func TestSavedKeyOnlyGoesToItsOwnHost(t *testing.T) {
 	for _, v := range []string{"CYALL_PROFILE", "CYALL_HOST", "CYALL_PROJECT", "CYALL_KEY"} {
 		t.Setenv(v, "")
 	}
-	const key = "cyall_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	const key = "cyall_AAAAAAAAAAAAAAAA_" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if err := SetKey("a", key); err != nil {
 		t.Fatal(err)
 	}

@@ -20,8 +20,8 @@ import (
 
 const (
 	rwKey    = "cyall_Ab12Cd34Ef56Gh78_123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij" // current format
-	roKey    = "cyall_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"                  // legacy format
-	otherKey = "cyall_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+	roKey    = "cyall_BBBBBBBBBBBBBBBB_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+	otherKey = "cyall_CCCCCCCCCCCCCCCC_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
 )
 
 type harness struct {
@@ -184,7 +184,7 @@ func TestLoginSavesProfileAndKey(t *testing.T) {
 		t.Fatalf("bad key: %d", r.code)
 	}
 	// An unknown key is rejected and nothing is saved.
-	h.stdin = "cyall_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+	h.stdin = "cyall_ZZZZZZZZZZZZZZZZ_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
 	if r := h.run("login", "--key-stdin", "--host", h.srv.URL, "--profile", "x"); r.code != ExitAuth {
 		t.Fatalf("unknown key: %d %s", r.code, r.errOut)
 	}
@@ -339,7 +339,7 @@ func TestExitCodes(t *testing.T) {
 	if r := h.run("put", "b", "--value", "x"); r.code != ExitAuth {
 		t.Fatalf("read-only write: %d", r.code)
 	}
-	t.Setenv("CYALL_KEY", "cyall_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ")
+	t.Setenv("CYALL_KEY", "cyall_ZZZZZZZZZZZZZZZZ_ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ")
 	if r := h.run("get", "a"); r.code != ExitAuth || !strings.Contains(r.errOut, "cyall login") {
 		t.Fatalf("revoked: %d %s", r.code, r.errOut)
 	}
@@ -379,7 +379,7 @@ func TestEnvOnlyAndRepoFile(t *testing.T) {
 	r := h.run("profile", "show", "--json")
 	var s map[string]any
 	json.Unmarshal([]byte(r.out), &s)
-	if s["profile"] != "other" || !strings.HasSuffix(s["profileFrom"].(string), ".cyall.toml") || s["keyPrefix"] != "cyall_CCCCCC…" {
+	if s["profile"] != "other" || !strings.HasSuffix(s["profileFrom"].(string), ".cyall.toml") || s["keyPrefix"] != "cyall_CCCCCCCCCCCCCCCC_…" {
 		t.Fatalf("profile show = %v", s)
 	}
 	// --profile beats the repo file.
