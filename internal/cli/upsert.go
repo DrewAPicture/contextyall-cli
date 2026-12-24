@@ -29,8 +29,11 @@ missing entry is created.
 it was added. Values are compared exactly, so Ada@example.com and
 ada@example.com are different items.
 
-Upserts sent at the same time never undo each other, so --if-match is rarely
-needed. The server must support upserts: ContextY'all 1.2.0 and older don't.`,
+Upserts sent at the same time are applied one after another, so no item is
+lost. If two set the same field of the same item, the later one wins; use
+--if-match to change only the version you've read.
+
+The server must support upserts: ContextY'all 1.2.0 and older don't.`,
 		Example: `  cyall upsert contacts --match email --value '{"email":"ada@example.com","name":"Ada"}'
   cyall upsert deploys deploy.json --match id
   cyall upsert contacts ada.json --match email --on-insert '{"added":"2026-01-15"}'

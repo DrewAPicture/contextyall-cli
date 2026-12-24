@@ -49,9 +49,11 @@ If a field is in both, the item's own value is used.
 
 ## Several writers at once
 
-The server applies upserts one at a time, so two sent together are both kept. Sending the same one again doesn't add a second item, so it's safe to retry without `--if-match`.
+The server applies upserts one at a time, so two that add different items, or set different fields of one item, are both kept. If two set the same field of the same item, the one applied last wins.
 
-`--if-match` is there for when the change should only apply to a version you've read. If the entry has changed since, `upsert` exits with code 5. See [Avoid overwriting changes](conflicts.md).
+Sending the same upsert again doesn't add a second item. But if someone changed one of its fields in between, a retry puts your older value back.
+
+Use `--if-match` when the change should only apply to a version you've read. If the entry has changed since, `upsert` exits with code 5. See [Avoid overwriting changes](conflicts.md).
 
 ## JSON output
 

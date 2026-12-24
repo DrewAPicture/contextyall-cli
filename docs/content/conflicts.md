@@ -51,7 +51,7 @@ If someone changed the entry in between, `put` stores nothing and exits with cod
 
 ## Add to a list
 
-For an entry that holds a JSON array, [`cyall upsert`](upsert.md) adds or updates one item in a single step. Upserts sent at the same time never undo each other, so you don't need an ETag:
+For an entry that holds a JSON array, [`cyall upsert`](upsert.md) adds or updates one item in a single step. Several jobs can do it at the same time without an ETag, and no item is lost. If two of them set the same field of the same item, [the later one wins](upsert.md#several-writers-at-once):
 
 ```bash
 cyall upsert deploys deploy.json --match id
