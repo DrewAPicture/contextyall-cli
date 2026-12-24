@@ -57,11 +57,12 @@ type Whoami struct {
 // Error is a non-2xx answer from the server.
 type Error struct {
 	Status         int
-	Code           string // the body's "error" field, e.g. precondition_failed
-	Required       string // insufficient_scope only
-	CurrentVersion *int   // precondition_failed only
-	ETag           string // current ETag, when the server sent one
-	Location       string // a redirect's target, when the server sent one
+	Code           string            // the body's "error" field, e.g. precondition_failed
+	Required       string            // insufficient_scope only
+	CurrentVersion *int              // precondition_failed only
+	Fields         map[string]string // invalid_signup only: a message for each refused field
+	ETag           string            // current ETag, when the server sent one
+	Location       string            // a redirect's target, when the server sent one
 }
 
 func (e *Error) Error() string {
@@ -136,12 +137,13 @@ func NoRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastR
 func parseError(resp *http.Response, data []byte) *Error {
 	e := &Error{Status: resp.StatusCode, ETag: resp.Header.Get("ETag"), Location: resp.Header.Get("Location")}
 	var b struct {
-		Error          string `json:"error"`
-		Required       string `json:"required"`
-		CurrentVersion *int   `json:"currentVersion"`
+		Error          string            `json:"error"`
+		Required       string            `json:"required"`
+		CurrentVersion *int              `json:"currentVersion"`
+		Fields         map[string]string `json:"fields"`
 	}
 	if json.Unmarshal(data, &b) == nil {
-		e.Code, e.Required, e.CurrentVersion = b.Error, b.Required, b.CurrentVersion
+		e.Code, e.Required, e.CurrentVersion, e.Fields = b.Error, b.Required, b.CurrentVersion, b.Fields
 	}
 	return e
 }
