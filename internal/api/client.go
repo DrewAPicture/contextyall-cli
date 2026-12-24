@@ -281,10 +281,15 @@ type UpsertResult struct {
 // Upsert applies u to the entry, guarded by ifMatch when it isn't empty.
 // created is true when the entry itself was new.
 func (c *Client) Upsert(ctx context.Context, key string, u Upsert, ifMatch string) (res *UpsertResult, created bool, err error) {
-	body, err := json.Marshal(map[string]Upsert{"upsert": u})
-	if err != nil {
+	// json.Marshal would send each <, > and & as six bytes, and the server's
+	// size limit applies to the request too.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(map[string]Upsert{"upsert": u}); err != nil {
 		return nil, false, err
 	}
+	body := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	h := http.Header{}
 	h.Set("Content-Type", "application/json")
 	if ifMatch != "" {
