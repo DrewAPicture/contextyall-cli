@@ -45,6 +45,9 @@ The server must support upserts: ContextY'all 1.2.0 and older don't.`,
 			if err := checkKey(key); err != nil {
 				return err
 			}
+			if err := checkIfMatch(cmd); err != nil {
+				return err
+			}
 			if match == "" {
 				return argsErr(cmd, "missing --match: name the field that identifies an item, such as email or id")
 			}

@@ -43,7 +43,7 @@ printf '\n- Ship the docs\n' >> roadmap.md
 cyall put roadmap roadmap.md --if-match "$etag"
 ```
 
-Keep the `set -euo pipefail` line: it stops the script if a read fails. Without it, `$etag` could end up empty, and an empty `--if-match` checks nothing, so `put` would overwrite whatever is there.
+Keep the `set -euo pipefail` line: it stops the script if a read fails. Without it, `$etag` could end up empty. `put`, `upsert` and `rm` refuse an empty `--if-match` with exit code 2 and change nothing, but `cyall` 0.1.0 ignores it and overwrites whatever is there.
 
 The ETag includes its double quotes, so keep them when you type one by hand: `--if-match '"812-v3"'`.
 

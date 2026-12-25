@@ -123,6 +123,9 @@ code 5 if someone changed it since.`,
 			if err := checkKey(key); err != nil {
 				return err
 			}
+			if err := checkIfMatch(cmd); err != nil {
+				return err
+			}
 			if create && ifMatch != "" {
 				return argsErr(cmd, "--create and --if-match can't be used together")
 			}
@@ -228,6 +231,9 @@ On a terminal, rm asks before deleting. Elsewhere (scripts, agents) it needs
 				if err := checkKey(k); err != nil {
 					return err
 				}
+			}
+			if err := checkIfMatch(cmd); err != nil {
+				return err
 			}
 			if ifMatch != "" && len(args) > 1 {
 				return argsErr(cmd, "--if-match works with one key at a time")

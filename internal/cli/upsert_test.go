@@ -99,3 +99,30 @@ func TestUpsertErrors(t *testing.T) {
 		t.Errorf("terminal without an item: %+v", r)
 	}
 }
+
+// An empty --if-match, such as an unset variable in a script, must not turn a
+// guarded write or delete into an unguarded one.
+func TestEmptyIfMatchIsRefused(t *testing.T) {
+	h := newHarness(t)
+	h.login(rwKey)
+	h.srv.Seed("my-app", "list", "application/json", `[]`)
+	for _, args := range [][]string{
+		{"put", "list", "--value", "x"},
+		{"put", "new", "--create", "--value", "x"},
+		{"rm", "-y", "list"},
+		{"upsert", "list", "--match", "id", "--value", `{"id":1}`},
+	} {
+		for _, etag := range []string{"", " "} {
+			r := h.run(append(args, "--if-match", etag)...)
+			if r.code != ExitUsage || !strings.Contains(r.errOut, "--if-match is empty") {
+				t.Errorf("%v with %q: %+v", args, etag, r)
+			}
+		}
+	}
+	if v, version, ok := h.srv.Value("my-app", "list"); !ok || v != "[]" || version != 1 {
+		t.Errorf("the entry changed: %q v%d", v, version)
+	}
+	if _, _, ok := h.srv.Value("my-app", "new"); ok {
+		t.Error("put created an entry")
+	}
+}

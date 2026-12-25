@@ -139,8 +139,8 @@ func TestServeLikePages(t *testing.T) {
 	}
 }
 
-// The safe-update script must stop when a read fails: an empty ETag would
-// make its put unconditional.
+// The safe-update script must stop when a read fails: an empty ETag makes
+// put unconditional in cyall 0.1.0.
 func TestUpdateScriptStopsOnFailedRead(t *testing.T) {
 	md := read(t, filepath.Join(build(t), "conflicts.md"))
 	_, script, _ := strings.Cut(md, "## Update from a script")
