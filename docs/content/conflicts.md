@@ -43,11 +43,19 @@ printf '\n- Ship the docs\n' >> roadmap.md
 cyall put roadmap roadmap.md --if-match "$etag"
 ```
 
-Keep the `set -euo pipefail` line: it stops the script if a read fails. Without it, `$etag` could end up empty, and an empty `--if-match` checks nothing, so `put` would overwrite whatever is there.
+Keep the `set -euo pipefail` line: it stops the script if a read fails. Without it, `$etag` could end up empty. `put`, `upsert` and `rm` refuse an empty `--if-match` with exit code 2 and change nothing, but `cyall` 0.1.0 ignores it and overwrites whatever is there.
 
 The ETag includes its double quotes, so keep them when you type one by hand: `--if-match '"812-v3"'`.
 
 If someone changed the entry in between, `put` stores nothing and exits with code 5. Start again from step 1.
+
+## Add to a list
+
+For an entry that holds a JSON array, [`cyall upsert`](upsert.md) adds or updates one item in a single step. Several jobs can do it at the same time without an ETag, and no item is lost. If two of them set the same field of the same item, [the later one wins](upsert.md#several-writers-at-once). It needs `cyall` newer than 0.1.0 and a ContextY'all server newer than 1.2.0.
+
+```bash
+cyall upsert deploys deploy.json --match id
+```
 
 ## Create only once
 

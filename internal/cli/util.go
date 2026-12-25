@@ -23,6 +23,17 @@ func noArgs(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// checkIfMatch refuses --if-match with no ETag. It usually comes from a script
+// whose read failed, and going ahead would write or delete without the check
+// that was asked for.
+func checkIfMatch(cmd *cobra.Command) error {
+	f := cmd.Flags().Lookup("if-match")
+	if f.Changed && strings.TrimSpace(f.Value.String()) == "" {
+		return argsErr(cmd, "--if-match is empty: give it the ETag you read, or leave the flag out to skip the version check")
+	}
+	return nil
+}
+
 func rangeArgs(min, max int, what string) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if len(args) < min {

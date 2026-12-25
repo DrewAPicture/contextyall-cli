@@ -63,7 +63,7 @@ key). Keys are kept in your OS credential store, never in a file.`,
 		&cobra.Group{ID: groupEntries, Title: "Entries:"},
 		&cobra.Group{ID: groupSetup, Title: "Setup:"},
 	)
-	for _, c := range []*cobra.Command{newGetCmd(a), newPutCmd(a), newEditCmd(a), newRmCmd(a), newLsCmd(a)} {
+	for _, c := range []*cobra.Command{newGetCmd(a), newPutCmd(a), newUpsertCmd(a), newEditCmd(a), newRmCmd(a), newLsCmd(a)} {
 		c.GroupID = groupEntries
 		root.AddCommand(c)
 	}

@@ -25,6 +25,12 @@ git log -5 --oneline | cyall put notes/recent-commits
 cyall get config | jq .owner
 ```
 
+[`upsert`](upsert.md) reads stdin too. It needs `cyall` newer than 0.1.0 and a ContextY'all server newer than 1.2.0. It adds one item to a JSON array, or updates the item with the same `id`, and several jobs can do it at once:
+
+```bash
+jq -c '{id, status}' run.json | cyall upsert runs --match id
+```
+
 If piped-in stdin turns out to be empty, `put` refuses it, so a failed command upstream can't blank an entry. Pass `-` to store an empty body on purpose.
 
 `ls` prints one key per line when piped:

@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,6 +42,25 @@ func TestRedirectIsAnError(t *testing.T) {
 	}
 	if gets != 0 {
 		t.Fatalf("redirect followed as GET")
+	}
+}
+
+func TestUpsertBodyIsNotEscaped(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + string(b)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	c := &Client{Host: srv.URL, Project: "p", Key: "k"}
+	u := Upsert{Match: "id", Set: json.RawMessage(`{"id":1,"html":"<b>&</b>"}`), SetOnInsert: json.RawMessage(`{"n":"<i>"}`)}
+	if _, _, err := c.Upsert(context.Background(), "a", u, ""); err != nil {
+		t.Fatal(err)
+	}
+	want := `PATCH {"upsert":{"match":"id","set":{"id":1,"html":"<b>&</b>"},"setOnInsert":{"n":"<i>"}}}`
+	if got != want {
+		t.Fatalf("sent %s, want %s", got, want)
 	}
 }
 

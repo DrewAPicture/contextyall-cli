@@ -4,9 +4,11 @@
 package fakeserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -42,6 +44,7 @@ type Server struct {
 	entries  map[string]map[string]*entry // project -> key -> entry
 	nextID   int
 	NoWhoami bool // behave like a server from before /v1/whoami
+	NoUpsert bool // behave like a server from before PATCH
 	MaxBytes int
 	// BeforePut, when set, runs before each PUT is applied (to simulate a
 	// concurrent writer).
@@ -164,13 +167,17 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.Method == http.MethodPatch && s.NoUpsert {
+		errJSON(w, 404, "not_found")
+		return
+	}
 	project := m[1]
 	if k.Project != project {
 		errJSON(w, 404, "not_found")
 		return
 	}
 	need := "entries:read"
-	if r.Method == http.MethodPut || r.Method == http.MethodDelete {
+	if r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete {
 		need = "entries:write"
 	}
 	if !has(k.Scopes, need) {
@@ -272,6 +279,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			status = 201
 		}
 		writeJSON(w, status, meta(e))
+	case http.MethodPatch:
+		s.upsert(w, r, project, key, e)
 	case http.MethodDelete:
 		if e == nil {
 			errJSON(w, 404, "not_found")
@@ -293,6 +302,119 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		errJSON(w, 404, "not_found")
 	}
+}
+
+// upsert is PATCH. The item it changes comes back with its fields sorted,
+// where the real server keeps their order; other items are unchanged.
+func (s *Server) upsert(w http.ResponseWriter, r *http.Request, project, key string, e *entry) {
+	body, _ := io.ReadAll(r.Body)
+	if len(body) > s.MaxBytes {
+		errJSON(w, 413, "entry_too_large")
+		return
+	}
+	if !isJSON(strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0])) {
+		errJSON(w, 415, "json_required")
+		return
+	}
+	if !json.Valid(body) {
+		errJSON(w, 400, "invalid_json")
+		return
+	}
+	if r.Header.Get("If-None-Match") != "" {
+		errJSON(w, 400, "invalid_if_none_match")
+		return
+	}
+	var req struct {
+		Upsert struct {
+			Match       string                     `json:"match"`
+			Set         map[string]json.RawMessage `json:"set"`
+			SetOnInsert map[string]json.RawMessage `json:"setOnInsert"`
+		} `json:"upsert"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&req)
+	u := req.Upsert
+	want, ok := matchValue(u.Set[u.Match])
+	if err != nil || !ok {
+		errJSON(w, 400, "invalid_upsert")
+		return
+	}
+	if im := r.Header.Get("If-Match"); im != "" {
+		t := tagRe.FindStringSubmatch(im)
+		if t == nil {
+			errJSON(w, 400, "invalid_if_match")
+			return
+		}
+		if e == nil || strconv.Itoa(e.id) != t[1] || strconv.Itoa(e.version) != t[2] {
+			var cv any
+			if e != nil {
+				w.Header().Set("ETag", etag(e))
+				cv = e.version
+			}
+			errJSON(w, 412, "precondition_failed", "currentVersion", cv)
+			return
+		}
+	}
+	items, ctype := []json.RawMessage{}, "application/json"
+	if e != nil {
+		ctype = e.ctype
+		if !isJSON(ctype) || json.Unmarshal([]byte(e.value), &items) != nil || items == nil {
+			errJSON(w, 409, "not_an_array")
+			return
+		}
+	}
+	at, item := len(items), map[string]json.RawMessage{}
+	for i, raw := range items {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			continue
+		}
+		if v, ok := matchValue(fields[u.Match]); ok && v == want {
+			at, item = i, fields
+			break
+		}
+	}
+	inserted := at == len(items)
+	if inserted {
+		items = append(items, nil)
+		for k, v := range u.SetOnInsert {
+			item[k] = v
+		}
+	}
+	for k, v := range u.Set {
+		item[k] = v
+	}
+	items[at], _ = json.Marshal(item)
+	value, _ := json.Marshal(items)
+	if len(value) > s.MaxBytes {
+		errJSON(w, 413, "entry_too_large")
+		return
+	}
+	status := 200
+	if e == nil {
+		status = 201
+	}
+	e = s.store(project, key, ctype, string(value))
+	w.Header().Set("ETag", etag(e))
+	mm := meta(e)
+	mm["inserted"] = inserted
+	writeJSON(w, status, mm)
+}
+
+// matchValue is what items are matched on: a non-empty string or an integer.
+func matchValue(raw json.RawMessage) (any, bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return nil, false
+	}
+	switch v := v.(type) {
+	case string:
+		return v, v != ""
+	case float64:
+		return v, v == math.Trunc(v) && math.Abs(v) < 1<<53
+	}
+	return nil, false
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request, entries map[string]*entry) {
